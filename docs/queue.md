@@ -36,6 +36,7 @@ queue:work <接続> --queue=<並び> --stop-when-empty --max-time=<maxTime> --ti
 ```
 
 - 毎分。`withoutOverlapping(ロックの分)`。`runInBackground()`（1つの遅い worker が、ほかの毎分の処理を遅らせない）
+- Laravel 13 では `evenWhenPaused()`：常駐の worker と同じく、**`schedule:pause` では止まらない**（Laravel 12 には `schedule:pause` も `evenWhenPaused()` もない）。キューを止めたいときは `php artisan queue:pause <接続>:<キュー>`（Laravel 12.40 以降・13。`queue:resume` で戻す）か、`php artisan down`（worker はメンテナンス中は動かない）
 - `->watched('queue-worker:<並び>', ロックの分 + 5)`：見張り（`docs/monitoring.md`）が「最後に成功した時刻」を見る。worker が回らなくなると知らせる
 - 引数：`queues`（取る順。前ほど先に取る。英数字と `. _ : -`）、`maxTime`（1回の予算・秒、既定 40）、`timeout`（ジョブ1つの上限・秒、既定 30）、`tries`（既定 3）、`connection`（既定 `queue.default`）
 - 返り値は Laravel の `Event`。`->environments('production')` などを足せる
