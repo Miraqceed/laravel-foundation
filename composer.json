@@ -1,9 +1,9 @@
 {
     "name": "miraqceed/laravel-foundation",
-    "description": "どの Laravel のアプリにも要る部品（テストの守り・CSV・ログインのロック・CSP・見張り）",
+    "description": "どの Laravel のアプリにも要る部品（テストの守り・CSV・ログインのロック・アカウントの守り・CSP・見張り・本番の設定の点検・改ざんの検知・日本の住所）",
     "type": "library",
     "license": "MIT",
-    "keywords": ["laravel", "csv", "csp", "monitoring"],
+    "keywords": ["laravel", "csv", "csp", "monitoring", "security", "two-factor", "turnstile", "japan"],
     "homepage": "https://github.com/Miraqceed/laravel-foundation",
     "authors": [
         {
@@ -18,6 +18,7 @@
         "php": "^8.3",
         "ext-intl": "*",
         "ext-mbstring": "*",
+        "ext-zlib": "*",
         "laravel/framework": "^12.0|^13.0"
     },
     "require-dev": {
@@ -33,7 +34,7 @@
     },
     "suggest": {
         "laravel/ai": "AI の費用の上限と記録を使うとき",
-        "laravel/fortify": "ログインのロックを Fortify の認証と組み合わせるとき"
+        "laravel/fortify": "ログインのロック・パスワードの変更と再設定の後のセッションの終わらせを Fortify と組み合わせるとき"
     },
     "autoload": {
         "psr-4": {
