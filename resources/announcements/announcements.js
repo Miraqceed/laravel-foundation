@@ -175,3 +175,277 @@ function csrfHeader(doc) {
     const meta = doc?.querySelector?.('meta[name="csrf-token"]')?.getAttribute('content');
     return meta ? { 'X-CSRF-TOKEN': meta } : {};
 }
+
+const SCRIPT_SELECTOR = 'script[data-foundation-announcements]';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const Base = globalThis.HTMLElement ?? class {};
+
+let shared = null;
+
+/** 部品が分け合う状態を差し替える（試験用。ふつうはスクリプトのタグの data-endpoint から作る） */
+export function setSharedStore(store) {
+    shared?.destroy?.();
+    shared = store;
+}
+
+function sharedStore() {
+    if (shared === null) {
+        const script = globalThis.document?.querySelector(SCRIPT_SELECTOR);
+        shared = createStore({ endpoint: script?.getAttribute('data-endpoint') || null });
+    }
+    return shared;
+}
+
+/** 部品の CSS の URL：スクリプトのタグの data-css（中身のハッシュ付き）。なければこのモジュールの隣のファイル */
+function cssUrl() {
+    const fromTag = globalThis.document?.querySelector(`${SCRIPT_SELECTOR}[data-css]`)?.getAttribute('data-css');
+    return fromTag || new URL('announcements.css', import.meta.url).href;
+}
+
+function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attrs)) {
+        if (value === false || value === null || value === undefined) {
+            continue;
+        }
+        node.setAttribute(name, value === true ? '' : String(value));
+    }
+    node.append(...children.filter((c) => c !== null && c !== undefined));
+    return node;
+}
+
+function format(template, values) {
+    return String(template).replace(/:(\w+)/g, (match, key) => (key in values ? String(values[key]) : match));
+}
+
+/** 許す href：https: の絶対 URL と、/ で始まり // で始まらない同じサイトの道（サーバーの判定と同じ。古いサーバーへの備え） */
+function safeHref(href) {
+    return typeof href === 'string' && (/^https:\/\/[^\s/]/i.test(href) || /^\/(?![/\\])/.test(href)) && !/[\u0000- \u007f]/.test(href);
+}
+
+/**
+ * 本文の部分の並び（サーバーの Body::parse）を DOM にする。textContent と createElement だけで組む。
+ * 外のリンクは別のタブで開き、読み上げ用の添え書きを付ける
+ */
+export function renderBody(segments, labels = {}) {
+    const fragment = document.createDocumentFragment();
+    for (const part of Array.isArray(segments) ? segments : []) {
+        if (part === null || typeof part !== 'object') {
+            continue;
+        }
+        if (part.t === 'br') {
+            fragment.append(el('br'));
+        } else if (part.t === 'link' && typeof part.v === 'string' && safeHref(part.href)) {
+            const a = el('a', { href: part.href });
+            a.textContent = part.v;
+            if (part.external === true) {
+                a.setAttribute('target', '_blank');
+                a.setAttribute('rel', 'noopener noreferrer');
+                if (labels.new_tab) {
+                    const note = el('span', { class: 'visually-hidden' });
+                    note.textContent = labels.new_tab;
+                    a.append(note);
+                }
+            }
+            fragment.append(a);
+        } else if (typeof part.v === 'string') {
+            fragment.append(document.createTextNode(part.v));
+        }
+    }
+    return fragment;
+}
+
+/** 2つの部品の共通：Shadow DOM・CSS の読み込みを待つ・状態の購読。属性 preview なら子の JSON だけを描く */
+class AnnouncementElement extends Base {
+    _store = null;
+    _ready = false;
+    _unsubscribe = null;
+
+    static current() {
+        return shared === null ? { unread: 0, banners: 0 } : shared.counts();
+    }
+
+    connectedCallback() {
+        if (!this.shadowRoot) {
+            const root = this.attachShadow({ mode: 'open' });
+            const link = el('link', { rel: 'stylesheet', href: cssUrl() });
+            // CSS が読み込まれるまで中身を描かない（崩れた形を一瞬も見せない）
+            link.addEventListener('load', () => {
+                this._ready = true;
+                this.render();
+            }, { once: true });
+            root.append(link);
+        }
+        this._store ??= this.hasAttribute('preview') ? this._previewStore() : sharedStore();
+        this._unsubscribe?.();
+        this._unsubscribe = this._store.subscribe(() => this.render());
+        this._store.load();
+        this.render();
+    }
+
+    disconnectedCallback() {
+        this._unsubscribe?.();
+        this._unsubscribe = null;
+    }
+
+    /** 運営の画面のプレビュー：子の <script type="application/json">（実行されない）の { items, labels } を描く。API を呼ばない */
+    _previewStore() {
+        let initial = { items: [], labels: {} };
+        try {
+            initial = JSON.parse(this.querySelector('script[type="application/json"]')?.textContent ?? '');
+        } catch {
+            // 読めなければ空
+        }
+        return createStore({ initial });
+    }
+
+    _labels() {
+        return this._store?.state()?.labels ?? {};
+    }
+
+    render() {}
+}
+
+/** <foundation-announcement-bell>：ベルのボタンと未読の数の札。押すと最新20件の一覧の枠を開き、見えたものを既読にする */
+export class AnnouncementBell extends AnnouncementElement {
+    _open = false;
+    _seen = new Set();
+    _button = null;
+    _panel = null;
+
+    connectedCallback() {
+        super.connectedCallback();
+        if (this.hasAttribute('preview')) {
+            // プレビューは枠を開いたまま、その場に描く
+            this._open = true;
+            this.render();
+        }
+        this._onKeydown ??= (event) => {
+            if (event.key === 'Escape' && this._open && !this.hasAttribute('preview')) {
+                const inside = event.composedPath().includes(this);
+                this._close(inside);
+            }
+        };
+        this._onClick ??= (event) => {
+            if (this._open && !this.hasAttribute('preview') && !event.composedPath().includes(this)) {
+                const focusWasInside = document.activeElement === this || document.activeElement === document.body || document.activeElement === null;
+                this._close(focusWasInside);
+            }
+        };
+        document.addEventListener('keydown', this._onKeydown);
+        document.addEventListener('click', this._onClick);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener('keydown', this._onKeydown);
+        document.removeEventListener('click', this._onClick);
+    }
+
+    _build() {
+        const icon = document.createElementNS(SVG_NS, 'svg');
+        icon.setAttribute('viewBox', '0 0 24 24');
+        icon.setAttribute('aria-hidden', 'true');
+        icon.setAttribute('focusable', 'false');
+        icon.setAttribute('class', 'icon');
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('d', 'M12 3a6 6 0 0 0-6 6v3.6L4.3 15.5A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z');
+        icon.append(path);
+
+        this._button = el('button', { type: 'button', part: 'bell-button', class: 'bell', 'aria-expanded': 'false', 'aria-controls': 'panel' }, icon);
+        this._button.addEventListener('click', () => (this._open ? this._close(true) : this._show()));
+        this._heading = el('h2', { id: 'panel-heading', tabindex: '-1', class: 'heading' });
+        this._list = el('div', { class: 'list' });
+        this._panel = el('div', { id: 'panel', part: 'panel', class: 'panel', role: 'region', 'aria-labelledby': 'panel-heading', hidden: true }, this._heading, this._list);
+        this.shadowRoot.append(el('div', { class: 'bell-root' }, this._button, this._panel));
+    }
+
+    _show() {
+        const state = this._store.state();
+        this._seen = new Set((state?.items ?? []).filter((i) => !i.read).map((i) => i.id));
+        this._open = true;
+        this.render();
+        this._heading.focus();
+        // 一覧で全文が読めるので、開いたときに見えたものを既読にする（未読がなければ送らない）
+        if (this._seen.size > 0) {
+            this._store.markRead((state?.items ?? []).map((i) => i.id));
+        }
+    }
+
+    _close(returnFocus) {
+        this._open = false;
+        this._seen = new Set();
+        this.render();
+        if (returnFocus) {
+            this._button.focus();
+        }
+    }
+
+    render() {
+        if (!this._ready) {
+            return;
+        }
+        if (this._button === null) {
+            this._build();
+        }
+        const labels = this._labels();
+        const name = labels.bell || 'お知らせ';
+        const { unread } = this._store.counts();
+
+        this._button.setAttribute('aria-label', unread > 0 ? format(labels.bell_unread || `${name} (:count)`, { count: unread }) : name);
+        this._button.setAttribute('aria-expanded', this._open ? 'true' : 'false');
+        this._button.querySelector('.badge')?.remove();
+        if (unread > 0) {
+            const badge = el('span', { part: 'badge', class: 'badge', 'aria-hidden': 'true' });
+            badge.textContent = unread > 99 ? '99+' : String(unread);
+            this._button.append(badge);
+        }
+
+        this._panel.hidden = !this._open;
+        this._heading.textContent = name;
+        this._list.replaceChildren();
+        if (!this._open) {
+            return;
+        }
+        const items = this._store.state()?.items ?? [];
+        if (items.length === 0) {
+            const empty = el('p', { class: 'empty' });
+            empty.textContent = labels.empty ?? '';
+            this._list.append(empty);
+            return;
+        }
+        const list = el('ul', { class: 'items' });
+        for (const item of items) {
+            const unreadMark = !item.read || this._seen.has(item.id);
+            const date = el('span', { class: 'date' });
+            date.textContent = item.date;
+            const meta = el('p', { class: 'meta' }, date);
+            if (unreadMark) {
+                meta.append(el('span', { class: 'dot', 'aria-hidden': 'true' }));
+            }
+            const title = el('h3', { class: 'title' });
+            if (item.important) {
+                const tag = el('span', { class: 'tag' });
+                tag.textContent = labels.important ?? '';
+                title.append(tag, ' ');
+            }
+            title.append(document.createTextNode(item.title));
+            const body = el('div', { class: 'body' }, renderBody(item.body, labels));
+            list.append(el('li', { part: 'item', class: unreadMark ? 'item unread' : 'item' }, meta, title, body));
+        }
+        this._list.append(list);
+    }
+}
+
+/** 2つのタグを登録する。既に登録されていれば何もしない（違う版のスクリプトが2つ読まれても例外にしない） */
+export function define() {
+    const registry = globalThis.customElements;
+    if (!registry) {
+        return;
+    }
+    if (!registry.get('foundation-announcement-bell')) {
+        registry.define('foundation-announcement-bell', AnnouncementBell);
+    }
+}
+
+define();
