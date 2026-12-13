@@ -3,6 +3,15 @@ name: tests
 on:
   push:
   pull_request:
+  # main を毎朝試す（日本時間 5:23。composer.lock を持たないので、依存の新しい版で落ちたことに気づくため。#80）。
+  # schedule は既定のブランチ（main）でしか動かない。公開のリポジトリで60日間活動がないと GitHub が止めるので、
+  # 止まったら Actions の画面か `gh workflow enable tests` で戻す。落ちたら scheduled-failure-issue.yml がイシューで知らせる
+  schedule:
+    - cron: '23 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   tests:
@@ -66,3 +75,11 @@ jobs:
         run: composer update --${{ matrix.stability }} --prefer-dist --no-interaction --no-progress
       - name: 試し
         run: vendor/bin/phpunit
+
+  notify:
+    needs: [tests]
+    if: failure() && github.event_name == 'schedule'
+    permissions:
+      issues: write
+      actions: read
+    uses: ./.github/workflows/scheduled-failure-issue.yml
