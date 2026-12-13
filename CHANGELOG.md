@@ -2,6 +2,8 @@
 
 ## 未公開
 
+- 説明書：Fortify 1.45 から、`LoginRateLimiter` の鍵が、登録のある利用者では `user:<id>|IP` になることを書き足した（どちらの形も IP をそのまま含む。`foundation.privacy.keyed_rate_limiter` を有効にしていれば、どちらも `APP_KEY` の HMAC になる）。コードは変わらない。`docs/privacy.md`・`docs/login.md`
+
 ## 0.9.0
 
 **新しい部品は、入れただけでは変わらない**（設定で有効にしたとき・アプリが呼んだとき・schedule に入れたときだけ働く）。上げただけで変わるのは次の3つ。
