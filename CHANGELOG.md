@@ -2,6 +2,10 @@
 
 ## 未公開
 
+**導入しただけでは変わらない**（`foundation.announcements.enabled` を真にしたときだけ、表・経路・画面ができる）。
+
+- 運営から利用者へのお知らせ（名前空間 `Announcements`。`docs/announcements.md`）：表 `foundation_announcements`・`foundation_announcement_reads`（`vendor:publish --tag=foundation-announcement-migrations`）。見せる判定 `Announcements::visible()`（公開・開始の後・終了の前・対象が全員。UTC で比べる）の1か所。利用者の API `GET {path}`・`POST {path}/read`・`POST {path}/{id}/dismiss`（JSON だけ・`no-store`・ログインしていなければ 401 の JSON・見せていない id は同じ 404）。本文は HTML にせず部分の並びに解く `Announcements\Body::parse()`（`https:` とこのサイトの道だけをリンクにする）。運営が書く画面（Blade・JavaScript なし・`can:foundation.announcements.manage` を必ず追加する。`vendor:publish --tag=foundation-announcement-views`）と出来事 `AnnouncementSaved`・`AnnouncementDeleted`。台帳に2つの表を追加し、`model:prune` で古い行を消す。台帳を使わないアプリ向けに `forgetReader()`。画面の部品（ベルと帯）は次の版
+
 ## 0.9.0
 
 **新しい部品は、入れただけでは変わらない**（設定で有効にしたとき・アプリが呼んだとき・schedule に入れたときだけ働く）。上げただけで変わるのは次の3つ。
