@@ -101,12 +101,37 @@ final class AdminController
             'ends_at' => $request->string('ends_at')->toString(),
         ];
 
+        $body = Body::parse($values['body'], (string) config('app.url'));
+
         return $this->form($model, $values, preview: [
             'title' => $values['title'],
             'important' => $values['important'],
-            'body' => Body::parse($values['body'], (string) config('app.url')),
+            'body' => $body,
             'problems' => array_map(fn (string $key) => (string) trans($key), Body::problems($values['body'])),
+            // 画面の部品が描くデータ（利用者の API の1件と同じ形）。<script type="application/json"> に置くので、< > & ' " を \u で書く
+            'json' => json_encode([
+                'items' => [[
+                    'id' => 'preview',
+                    'title' => $values['title'],
+                    'body' => $body,
+                    'important' => $values['important'],
+                    'date' => self::previewDate($values['starts_at']),
+                    'read' => false,
+                    'dismissed' => false,
+                ]],
+                'labels' => (array) trans('foundation::announcements.labels'),
+            ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
         ]);
+    }
+
+    /** プレビューの日付：入力した開始の日を、利用者に出す形で（読めなければ空） */
+    private static function previewDate(string $startsAt): string
+    {
+        try {
+            return CarbonImmutable::parse($startsAt, AnnouncementRequest::timezone())->format((string) trans('foundation::announcements.date_format'));
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     public function end(Request $request, string $announcement): RedirectResponse

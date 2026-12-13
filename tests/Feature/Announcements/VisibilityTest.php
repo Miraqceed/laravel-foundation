@@ -121,6 +121,7 @@ class VisibilityTest extends TestCase
         $this->assertSame([
             'bell' => 'お知らせ',
             'unread' => '未読 :count 件',
+            'bell_unread' => 'お知らせ（未読 :count 件）',
             'empty' => 'お知らせはありません',
             'close' => '「:title」を閉じる',
             'important' => '重要',

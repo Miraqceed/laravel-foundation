@@ -6,6 +6,8 @@ return [
     'labels' => [
         'bell' => 'お知らせ',
         'unread' => '未読 :count 件',
+        // 未読があるときのベルのボタンの名前（読み上げ）
+        'bell_unread' => 'お知らせ（未読 :count 件）',
         'empty' => 'お知らせはありません',
         'close' => '「:title」を閉じる',
         'important' => '重要',

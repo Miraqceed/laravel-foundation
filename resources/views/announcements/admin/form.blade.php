@@ -4,6 +4,12 @@
 
 @section('title', $heading)
 
+@if ($preview !== null)
+@section('head')
+{{ app(\Miraqceed\Foundation\Announcements\Announcements::class)->scripts() }}
+@endsection
+@endif
+
 @section('content')
 <p><a href="{{ route('foundation.announcements.admin.index') }}">{{ __('foundation::announcements.admin.back') }}</a></p>
 <h1>{{ $heading }}</h1>
@@ -19,18 +25,25 @@
 @endforeach
 </ul>
 @endif
+{{-- 利用者の画面と同じ部品で描く（API を呼ばず、JSON のデータだけを読む）。部品の中の要素は、スクリプトが動かないときの代わりの表示 --}}
 @if ($preview['important'])
 <h3>{{ __('foundation::announcements.admin.preview_banner') }}</h3>
+<foundation-announcement-banner preview>
+<script type="application/json">{!! $preview['json'] !!}</script>
 <div class="fa-sample-banner">
 <p class="fa-sample-head"><span class="fa-badge">{{ __('foundation::announcements.labels.important') }}</span> <strong>{{ $preview['title'] }}</strong></p>
 <div class="fa-sample-body">@include('foundation::announcements.admin._body', ['parts' => $preview['body']])</div>
 </div>
+</foundation-announcement-banner>
 @endif
 <h3>{{ __('foundation::announcements.admin.preview_item') }}</h3>
+<foundation-announcement-bell preview>
+<script type="application/json">{!! $preview['json'] !!}</script>
 <div class="fa-sample-item">
 <p class="fa-sample-head">@if ($preview['important'])<span class="fa-badge">{{ __('foundation::announcements.labels.important') }}</span> @endif<strong>{{ $preview['title'] }}</strong></p>
 <div class="fa-sample-body">@include('foundation::announcements.admin._body', ['parts' => $preview['body']])</div>
 </div>
+</foundation-announcement-bell>
 </section>
 @endif
 

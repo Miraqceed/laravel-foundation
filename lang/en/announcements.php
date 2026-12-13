@@ -5,6 +5,7 @@ return [
     'labels' => [
         'bell' => 'Announcements',
         'unread' => ':count unread',
+        'bell_unread' => 'Announcements (:count unread)',
         'empty' => 'No announcements',
         'close' => 'Close ":title"',
         'important' => 'Important',

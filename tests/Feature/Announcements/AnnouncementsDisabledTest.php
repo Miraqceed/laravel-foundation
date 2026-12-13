@@ -2,10 +2,12 @@
 
 namespace Miraqceed\Foundation\Tests\Feature\Announcements;
 
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
+use Miraqceed\Foundation\Announcements\Announcements;
 use Miraqceed\Foundation\Tests\TestCase;
 
-/** 導入しただけでは変わらない：表のマイグレーションも経路も登録しない */
+/** 導入しただけでは変わらない：表のマイグレーションも経路も登録せず、部品のスクリプトのタグも出さない */
 class AnnouncementsDisabledTest extends TestCase
 {
     public function test_migrations_are_not_loaded_when_disabled(): void
@@ -24,5 +26,13 @@ class AnnouncementsDisabledTest extends TestCase
         );
 
         $this->assertSame([], array_values($names));
+    }
+
+    public function test_the_script_directive_prints_nothing_when_disabled(): void
+    {
+        // Blade の命令はいつも登録する（無効でもレイアウトに書いたままにできる）
+        $this->assertArrayHasKey('foundationAnnouncements', Blade::getCustomDirectives());
+        $this->assertSame('', Blade::render('@foundationAnnouncements'));
+        $this->assertSame('', app(Announcements::class)->scripts()->toHtml());
     }
 }
