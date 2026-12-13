@@ -27,8 +27,9 @@ jobs:
     steps:
       - name: イシューを立てるか、開いたイシューにコメントを足す
         run: |
+          # 落ちた組の名前は添えの情報なので、読めなくても（API の一時的な誤りなど）知らせは出す
           failed=$(gh run view "$RUN_ID" --json jobs \
-            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | "- " + .name')
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | "- " + .name') || failed=""
 
           {
             echo "定期の CI（\`${WORKFLOW}\`）が main で落ちました。"
