@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * 運営から利用者へのお知らせ（docs/announcements.md）。見せる判定・利用者への答え・人ごとの既読と閉じた印。
@@ -20,6 +21,14 @@ class Announcements
 
     /** 利用者への答えの形の版（部品は知らない鍵を無視する） */
     public const VERSION = 1;
+
+    /** パッケージの経路で返すファイルと、その Content-Type */
+    public const ASSETS = [
+        'admin.css' => 'text/css; charset=utf-8',
+    ];
+
+    /** @var array<string, string> ファイルの中身のハッシュ（1つのプロセスで1回だけ読む） */
+    private array $hashes = [];
 
     /**
      * 利用者に見せるお知らせ：公開・開始の時刻を過ぎた・終了の時刻の前・対象が全員。開始の新しい順、同じなら id の大きい順。
@@ -112,6 +121,26 @@ class Announcements
             ->where('reader_type', $reader->type)
             ->where('reader_id', $reader->id)
             ->delete();
+    }
+
+    /** パッケージのファイルの URL。中身のハッシュ（SHA-1 の先頭12字）を付ける */
+    public function assetUrl(string $file): string
+    {
+        return route('foundation.announcements.asset', ['file' => $file, 'id' => $this->assetHash($file)]);
+    }
+
+    public function assetHash(string $file): string
+    {
+        return $this->hashes[$file] ??= substr(sha1($this->assetContents($file)), 0, 12);
+    }
+
+    public function assetContents(string $file): string
+    {
+        if (! isset(self::ASSETS[$file])) {
+            throw new InvalidArgumentException("お知らせの部品のファイルではありません：{$file}");
+        }
+
+        return (string) file_get_contents(__DIR__.'/../../resources/announcements/'.$file);
     }
 
     /**
