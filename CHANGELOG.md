@@ -9,6 +9,7 @@
 - 説明書・試し：Fortify v1.45.0 から、元の確かめの印の鍵が秘密の鍵ごとになり、受けた刻みを残すことを書き足した（別の利用者の同じコードを断ることと、前の刻みのコードを受けることは起きない。同時の2つの要求で同じコードが両方通る穴は残る）。Fortify の元の作りの穴を起こす試しが、1.44 までと 1.45 からの両方の鍵を待ち、待つ鍵が来なければ飛ばさずに落ちるようにした。コードは変わらない。`docs/two-factor.md`
 - お知らせの部品：ベル・帯の属性 `viewer`（中身の読めない利用者の印）と、印を作る `Announcements::viewer($user)`（既読の行と同じ利用者を `APP_KEY` から導いた鍵で HMAC にした16進の32字。ログインしていなければ `''` で、null を返さない。`APP_KEY` が空なら例外）。部品は、状態を読んだときの印と違う印の要素が付く・付いている要素の印が変わると、前の人の既読・閉じた印を捨てて読み直すので、Inertia などでログアウトの出来事を自前で判定しなくてよくなる（共有の props の最上位に置き、いつも文字列で渡す）。**入れただけでは変わらない**（属性を付けたときだけ働く。属性のない要素と `foundation-announcements:reset` の出来事は今までどおり動く）。`docs/announcements.md`
 - お知らせの運営の画面：一番上に、アプリの管理画面へ戻る帯（「‹ 管理画面へ戻る」）を出せるようにした。設定 `foundation.announcements.admin.back_route`（ルート名。優先）・`back_url`（`https:` の URL か `/` で始まる道。本文のリンクと同じ規則 `Announcements\Body::allowedUrl()`）・`back_label`（文字。既定は翻訳 `admin.back_to_app`）。**入れただけでは変わらない**（どれも既定は null で、帯は出ない）。不正な値なら帯を出さず、鍵の名前と理由だけを warning のログに残す（値は書かない）。JavaScript とインラインの style は使わない。Blade をコピーしたアプリは、layout に帯を写すか `Announcements::adminBackLink()` で描く。`docs/announcements.md`
+- AI 向けの指針のお知らせの節を書き足した（`foundation:install` にも写る）：Inertia などログアウトで文書を読み直さない画面では、ベルと帯に属性 `viewer` で利用者の印を付ける（共有の props の最上位に `viewer($request->user())` を置き、ログインしていなくても `''` を渡す）。`foundation-announcements:reset` の出来事は、印を付けられない画面の代わり。アプリの管理画面へ戻るリンクは、Blade をコピーして書かず、`foundation.announcements.admin.back_route`・`back_url` の設定で出す。
 
 ## 0.10.0
 
