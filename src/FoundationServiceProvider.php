@@ -29,6 +29,7 @@ use Laravel\Ai\Events\StepFailed;
 use Miraqceed\Foundation\Ai\AiGuard;
 use Miraqceed\Foundation\Ai\AiRecorder;
 use Miraqceed\Foundation\Ai\AiStore;
+use Miraqceed\Foundation\Announcements\Announcements;
 use Miraqceed\Foundation\Attempts\Attempts;
 use Miraqceed\Foundation\Commands\CachePruneCommand;
 use Miraqceed\Foundation\Commands\DataFilesCommand;
@@ -79,6 +80,7 @@ class FoundationServiceProvider extends ServiceProvider
         // 使い捨てのメールの一覧は、1つのプロセスで1回だけ読む（約9,000行を検証のたびに読まない）
         $this->app->singleton(DisposableEmailDomains::class);
         $this->app->singleton(TwoFactor::class);
+        $this->app->singleton(Announcements::class);
         $this->app->singleton(FailureReporter::class);
         // 外のデータのファイルの読む側の助け：解いた結果を、1つのプロセスで覚えて使い回す（種類は呼んだときに作る）
         $this->app->singleton(DataFiles::class);
