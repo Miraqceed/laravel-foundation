@@ -218,9 +218,9 @@ function format(template, values) {
     return String(template).replace(/:(\w+)/g, (match, key) => (key in values ? String(values[key]) : match));
 }
 
-/** 許す href：https: の絶対 URL と、/ で始まり // で始まらない同じサイトの道（サーバーの判定と同じ。古いサーバーへの備え） */
+/** 許す href：https: の絶対 URL と、/ で始まり // で始まらない同じサイトの道。制御文字・空白・逆斜線は断る（サーバーの判定と同じ。古いサーバーへの備え） */
 function safeHref(href) {
-    return typeof href === 'string' && (/^https:\/\/[^\s/]/i.test(href) || /^\/(?![/\\])/.test(href)) && !/[\u0000- \u007f]/.test(href);
+    return typeof href === 'string' && (/^https:\/\/[^\s/]/i.test(href) || /^\/(?![/\\])/.test(href)) && !/[\u0000-\u0020\u007f\\]/.test(href);
 }
 
 /**

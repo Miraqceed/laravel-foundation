@@ -189,13 +189,15 @@ test('renderBody：許さない href（javascript: など）はリンクにせ�
         { t: 'link', v: 'a', href: 'javascript:alert(1)', external: true },
         { t: 'link', v: 'b', href: '//evil.example', external: true },
         { t: 'link', v: 'c', href: 'http://example.com', external: true },
+        { t: 'link', v: 'e', href: 'https://example.com\\@evil.example', external: true },
+        { t: 'link', v: 'f', href: 'https://exa mple.com', external: true },
         { t: 'video', v: 'd' },
         { t: 'video' },
     ], labels);
     const box = document.createElement('div');
     box.append(fragment);
     assert.equal(box.querySelectorAll('a').length, 0);
-    assert.equal(box.textContent, 'abcd');
+    assert.equal(box.textContent, 'abcefd');
 });
 
 test('Shadow DOM の中の CSS は <link rel="stylesheet">。<style> 要素と style 属性がない', async () => {
