@@ -298,6 +298,13 @@ return [
             // アプリの入口の守りを並べる（例：入口の認証・運営のガード・二段階認証）。
             // パッケージは最後に can:foundation.announcements.manage を必ず追加する（Gate はアプリが定める）
             'middleware' => ['web', 'auth'],
+            // 運営の画面の一番上に出す、アプリの管理画面へ戻る帯の行き先。back_route と back_url がどちらも null なら帯を出さない。
+            // back_route はルート名（引数の要らない経路。例 'filament.admin.pages.dashboard'）で、あれば back_url より優先する。
+            // back_url は https:// で始まる URL か、/ で始まり // で始まらない道（例 '/admin'）。不正な値なら帯を出さず warning のログを残す
+            'back_route' => null,
+            'back_url' => null,
+            // 帯の文字（null なら翻訳 foundation::announcements.admin.back_to_app。既定「管理画面へ戻る」）
+            'back_label' => null,
         ],
         // 運営が入力する日時と、利用者に出す日付の時間帯（null なら app.timezone）
         'timezone' => null,

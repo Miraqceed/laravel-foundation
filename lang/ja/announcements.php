@@ -58,6 +58,9 @@ return [
         'delete_confirm' => '「:title」を削除します。既読の記録も消えます。元に戻せません。',
         'delete_button' => '削除する',
         'back' => '一覧へ戻る',
+        // 運営の画面の一番上の、アプリの管理画面へ戻る帯（設定 admin.back_label で替えられる）と、その帯の nav の名前（読み上げ）
+        'back_to_app' => '管理画面へ戻る',
+        'app_nav' => '管理画面',
         'preview_note' => 'まだ保存していません。利用者の画面での見え方です。',
         'preview_banner' => '重要な帯',
         'preview_item' => 'ベルの一覧の1件',

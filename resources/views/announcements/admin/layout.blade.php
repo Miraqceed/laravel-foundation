@@ -10,6 +10,15 @@
 @yield('head')
 </head>
 <body class="fa-admin">
+{{-- アプリの管理画面へ戻る帯（設定 foundation.announcements.admin.back_route・back_url。どちらもなければ出さない） --}}
+@php($back = app(\Miraqceed\Foundation\Announcements\Announcements::class)->adminBackLink())
+@if ($back !== null)
+<nav class="fa-topbar" aria-label="{{ __('foundation::announcements.admin.app_nav') }}">
+<div class="fa-topbar-inner">
+<a class="fa-back" href="{{ $back['url'] }}"><span aria-hidden="true">‹</span> {{ $back['label'] }}</a>
+</div>
+</nav>
+@endif
 <main class="fa-main">
 @if (session('status'))
 <p class="fa-status" role="status">{{ session('status') }}</p>
