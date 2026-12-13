@@ -355,3 +355,114 @@ test('静的な current() は今の未読と帯の数を返す', async () => {
     await mountBell();
     assert.deepEqual(AnnouncementBell.current(), { unread: 2, banners: 1 });
 });
+
+/** 利用者ごとに違う答え：A はすべて既読、B は未読2件。ほかの人（空の印）には 401 */
+let signedIn = 'A';
+function useUsers() {
+    signedIn = 'A';
+    fetch = fakeFetch((url, init) => {
+        if (init.method === 'POST') {
+            return new Response(null, { status: 204 });
+        }
+        if (signedIn === 'A') {
+            return json(summary([item({ id: 'X', read: true }), item({ id: 'Y', read: true })]));
+        }
+        if (signedIn === 'B') {
+            return json(summary([item({ id: 'X' }), item({ id: 'Y' })]));
+        }
+        return json({ message: 'Unauthenticated.' }, 401);
+    });
+    setSharedStore(createStore({ endpoint: ENDPOINT, fetch }));
+}
+
+async function mountBellAs(viewer) {
+    const bell = document.createElement('foundation-announcement-bell');
+    if (viewer !== undefined) {
+        bell.setAttribute('viewer', viewer);
+    }
+    document.body.append(bell);
+    await settle();
+    return bell;
+}
+
+test('viewer の印が違うベルが付くと、前の人の状態を捨て、60秒の内でも GET し直して次の人の数を出す', async () => {
+    useUsers();
+    const first = await mountBellAs('A');
+    assert.equal($(first, 'button').getAttribute('aria-label'), 'お知らせ');
+    first.remove();
+
+    signedIn = 'B';
+    const second = await mountBellAs('B');
+    assert.equal(fetch.gets().length, 2);
+    assert.equal($(second, 'button').getAttribute('aria-label'), 'お知らせ（未読 2 件）');
+});
+
+test('同じ印のベルを付け直しても、60秒の内は GET しない', async () => {
+    useUsers();
+    (await mountBellAs('A')).remove();
+    await mountBellAs('A');
+    assert.equal(fetch.gets().length, 1);
+});
+
+test('付いているベルの印が変わると（持続するレイアウト）、状態を捨てて GET し、開いていた一覧を閉じる', async () => {
+    useUsers();
+    const bell = await mountBellAs('A');
+    $(bell, 'button').click();
+    await settle();
+    assert.equal($(bell, 'button').getAttribute('aria-expanded'), 'true');
+
+    signedIn = 'B';
+    bell.setAttribute('viewer', 'B');
+    await settle();
+    assert.equal(fetch.gets().length, 2);
+    assert.equal($(bell, 'button').getAttribute('aria-expanded'), 'false');
+    assert.equal($(bell, '[part~="panel"]').hidden, true);
+    assert.equal($(bell, 'button').getAttribute('aria-label'), 'お知らせ（未読 2 件）');
+    assert.equal(fetch.posts().length, 0, '前の人の一覧で、次の人の既読を送らない');
+});
+
+test('印のない要素は比べない（今までの作り）。属性を外しても捨てない', async () => {
+    useUsers();
+    const marked = await mountBellAs('A');
+    signedIn = 'B';
+    await mountBellAs();
+    marked.removeAttribute('viewer');
+    await settle();
+    assert.equal(fetch.gets().length, 1);
+});
+
+test('前の人の後に空の印（ログインしていない）の要素が付くと、前の人の状態を捨てる', async () => {
+    useUsers();
+    signedIn = 'B';
+    await mountBellAs('B');
+    assert.deepEqual(AnnouncementBell.current(), { unread: 2, banners: 0 });
+
+    signedIn = '';
+    const guest = await mountBellAs('');
+    assert.equal(fetch.gets().length, 2);
+    assert.deepEqual(AnnouncementBell.current(), { unread: 0, banners: 0 });
+    assert.equal($(guest, 'button').getAttribute('aria-label'), 'お知らせ');
+});
+
+test('付ける前に置いた印では比べず、付けたときに1回だけ比べる', async () => {
+    useUsers();
+    signedIn = 'B';
+    await mountBellAs('B');
+    const bell = document.createElement('foundation-announcement-bell');
+    bell.setAttribute('viewer', 'A');
+    await settle();
+    assert.equal(fetch.gets().length, 1, '付ける前は比べない');
+    assert.deepEqual(AnnouncementBell.current(), { unread: 2, banners: 0 });
+
+    signedIn = 'A';
+    document.body.append(bell);
+    await settle();
+    assert.equal(fetch.gets().length, 2);
+    assert.deepEqual(AnnouncementBell.current(), { unread: 0, banners: 0 });
+});
+
+test('要素は viewer のプロパティを持たない（Vue の :viewer が属性で渡る）', async () => {
+    const bell = await mountBellAs('A');
+    assert.equal('viewer' in bell, false);
+    assert.equal('viewer' in document.createElement('foundation-announcement-banner'), false);
+});
