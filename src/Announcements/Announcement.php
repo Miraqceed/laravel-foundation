@@ -3,6 +3,7 @@
 namespace Miraqceed\Foundation\Announcements;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
@@ -55,6 +56,20 @@ class Announcement extends Model
             $announcement->created_at ??= $now;
             $announcement->updated_at ??= $now;
         });
+    }
+
+    /** 運営の画面の状態：draft（下書き）・scheduled（公開予定）・live（公開中）・ended（終了） */
+    public function stateAt(CarbonInterface $now): string
+    {
+        if ($this->status !== self::PUBLISHED) {
+            return 'draft';
+        }
+        $at = CarbonImmutable::instance($now)->utc()->format('Y-m-d H:i:s');
+        if ($at < $this->starts_at) {
+            return 'scheduled';
+        }
+
+        return $at < $this->ends_at ? 'live' : 'ended';
     }
 
     /** 終了から keep_days 日（既定 365）を過ぎた行。null なら消さない */

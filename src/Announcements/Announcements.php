@@ -16,6 +16,9 @@ use InvalidArgumentException;
  */
 class Announcements
 {
+    /** 運営の画面を開ける人を決める Gate（アプリが定める。定めていなければ誰も開けない） */
+    public const GATE = 'foundation.announcements.manage';
+
     /** 利用者への一覧の件数 */
     public const LIMIT = 20;
 

@@ -291,6 +291,10 @@ class FoundationServiceProvider extends ServiceProvider
             ], 'foundation-announcement-migrations');
 
             $this->publishes([
+                __DIR__.'/../resources/views/announcements' => resource_path('views/vendor/foundation/announcements'),
+            ], 'foundation-announcement-views');
+
+            $this->publishes([
                 __DIR__.'/../lang' => $this->app->langPath('vendor/foundation'),
             ], 'foundation-lang');
 
@@ -344,6 +348,8 @@ class FoundationServiceProvider extends ServiceProvider
         // お知らせの表と経路も、有効なときだけ（導入しただけでは作らない）。route:cache の後は経路をキャッシュから読む
         if (config('foundation.announcements.enabled')) {
             $this->loadMigrationsFrom(__DIR__.'/../database/announcement-migrations');
+            // 運営の画面。アプリは resources/views/vendor/foundation で替えられる
+            $this->loadViewsFrom(__DIR__.'/../resources/views', 'foundation');
             if (! $this->app->routesAreCached()) {
                 AnnouncementRoutes::register();
             }

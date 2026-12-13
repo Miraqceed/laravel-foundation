@@ -1,0 +1,19 @@
+{{-- お知らせの運営の画面の枠。JavaScript とインラインの style を使わない（CSP の厳しい画面でも動く） --}}
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>@yield('title') - {{ __('foundation::announcements.admin.title') }}</title>
+<link rel="stylesheet" href="{{ app(\Miraqceed\Foundation\Announcements\Announcements::class)->assetUrl('admin.css') }}">
+</head>
+<body class="fa-admin">
+<main class="fa-main">
+@if (session('status'))
+<p class="fa-status" role="status">{{ session('status') }}</p>
+@endif
+@yield('content')
+</main>
+</body>
+</html>
