@@ -25,6 +25,8 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
     let failed = false;
     // reset() のたびに増やす。reset() の前に出した GET の答えは使わない（前の人の答え）
     let generation = 0;
+    // 状態がだれのものか：要素の属性 viewer（利用者の印）。null はまだ知らない。reset() では消さない
+    let owner = null;
 
     const counts = () => ({
         unread: data ? data.items.filter((i) => !i.read).length : 0,
@@ -100,6 +102,15 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
             .catch(() => {});
     };
 
+    const discard = () => {
+        generation += 1;
+        data = null;
+        attemptedAt = null;
+        pending = null;
+        failed = false;
+        emit();
+    };
+
     const onVisibility = () => {
         if (doc.visibilityState !== 'visible') {
             return;
@@ -162,12 +173,21 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
         },
         /** 状態を捨てる（同じタブで利用者が入れ替わるとき）。次の load() は60秒の内でも読む。読み込み中の答えは使わない */
         reset() {
-            generation += 1;
-            data = null;
-            attemptedAt = null;
-            pending = null;
-            failed = false;
-            emit();
+            discard();
+        },
+        /**
+         * 要素の利用者の印（属性 viewer。空の文字はログインしていない）を受ける。まだ知らなければ覚えるだけ（最初の画面で GET を増やさない）、
+         * 覚えた印と違えば状態を捨てて新しい印を覚える。捨てたら真
+         */
+        claim(viewer) {
+            const mark = String(viewer);
+            if (owner === null || owner === mark) {
+                owner = mark;
+                return false;
+            }
+            owner = mark;
+            discard();
+            return true;
         },
         destroy() {
             doc?.removeEventListener?.('visibilitychange', onVisibility);

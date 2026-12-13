@@ -307,3 +307,81 @@ test('状態がないとき（reset の後）は、部品が付いていれば�
     assert.equal(fetch.gets().length, 3, '60秒を過ぎ、状態がなければ読む');
     assert.equal(store.status(), 'ready');
 });
+
+test('claim()：初めての印は覚えるだけで、状態を捨てず GET も増やさない', async () => {
+    const fetch = fakeFetch(() => json(summary([item()])));
+    const store = createStore({ endpoint: ENDPOINT, fetch, now: clock() });
+    await store.load();
+    assert.equal(store.claim('A'), false);
+    assert.equal(store.state().unread, 1);
+    await store.load();
+    assert.equal(fetch.gets().length, 1);
+});
+
+test('claim()：同じ印なら何もしない（60秒の使い回しが効く）', async () => {
+    const fetch = fakeFetch(() => json(summary([item()])));
+    const store = createStore({ endpoint: ENDPOINT, fetch, now: clock() });
+    store.claim('A');
+    await store.load();
+    assert.equal(store.claim('A'), false);
+    await store.load();
+    assert.equal(fetch.gets().length, 1);
+    assert.equal(store.state().unread, 1);
+});
+
+test('claim()：違う印なら状態を捨てて知らせ、読み込み中の答えを使わず、次の load() は60秒の内でも GET する', async () => {
+    const waiting = [];
+    const fetch = fakeFetch(() => new Promise((resolve) => waiting.push(resolve)));
+    const store = createStore({ endpoint: ENDPOINT, fetch, now: clock() });
+    let changes = 0;
+    store.subscribe(() => { changes += 1; });
+    store.claim('A');
+    const first = store.load();
+    waiting.shift()(json(summary([item({ id: 'A1' })])));
+    await first;
+    assert.deepEqual(store.state().items.map((i) => i.id), ['A1']);
+
+    const pending = store.load({ force: true });
+    const before = changes;
+    assert.equal(store.claim('B'), true);
+    assert.equal(changes, before + 1);
+    assert.equal(store.state(), null);
+    waiting.shift()(json(summary([item({ id: 'A2' })])));
+    await pending;
+    await settle();
+    assert.equal(store.state(), null, '前の人の答えを使わない');
+
+    const second = store.load();
+    assert.equal(fetch.gets().length, 3);
+    waiting.shift()(json(summary([item({ id: 'B1' })])));
+    await second;
+    assert.deepEqual(store.state().items.map((i) => i.id), ['B1']);
+});
+
+test('claim()：空の印（ログインしていない）も印として比べる', async () => {
+    const fetch = fakeFetch(() => json(summary([item()])));
+    const store = createStore({ endpoint: ENDPOINT, fetch, now: clock() });
+    store.claim('A');
+    await store.load();
+    assert.equal(store.claim(''), true);
+    assert.equal(store.state(), null);
+    assert.equal(store.claim(''), false);
+});
+
+test('reset() の後も印は残る：出来事で捨てた後に前の人の答えを読み直しても、違う印が来れば捨てる', async () => {
+    let who = 'A';
+    const fetch = fakeFetch(() => json(summary([item({ id: who })])));
+    const store = createStore({ endpoint: ENDPOINT, fetch, now: clock() });
+    store.claim('A');
+    await store.load();
+    store.reset();
+    // ログアウトの要求より先に読み直した（前の人の答え）
+    await store.load();
+    assert.deepEqual(store.state().items.map((i) => i.id), ['A']);
+
+    who = 'B';
+    assert.equal(store.claim('B'), true);
+    assert.equal(store.state(), null);
+    await store.load();
+    assert.deepEqual(store.state().items.map((i) => i.id), ['B']);
+});
