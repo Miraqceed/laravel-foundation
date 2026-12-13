@@ -8,7 +8,7 @@ const REUSE_MS = 60_000;
 /** タブに戻ったときに読み直すまでの時間 */
 const STALE_MS = 5 * 60_000;
 const CHANGE_EVENT = 'foundation-announcements:change';
-/** アプリがログアウトのときに出す出来事。部品の状態（前の人の既読・閉じた印）を捨てる */
+/** アプリがログアウトのときに出す出来事。部品の状態（前の人の既読・閉じた印）を捨てる。要素に属性 viewer を付けていれば要らない（備えとして残す） */
 const RESET_EVENT = 'foundation-announcements:reset';
 
 /**
@@ -25,6 +25,8 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
     let failed = false;
     // reset() のたびに増やす。reset() の前に出した GET の答えは使わない（前の人の答え）
     let generation = 0;
+    // 状態がだれのものか：要素の属性 viewer（利用者の印）。null はまだ知らない。reset() では消さない
+    let owner = null;
 
     const counts = () => ({
         unread: data ? data.items.filter((i) => !i.read).length : 0,
@@ -100,6 +102,15 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
             .catch(() => {});
     };
 
+    const discard = () => {
+        generation += 1;
+        data = null;
+        attemptedAt = null;
+        pending = null;
+        failed = false;
+        emit();
+    };
+
     const onVisibility = () => {
         if (doc.visibilityState !== 'visible') {
             return;
@@ -162,12 +173,21 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
         },
         /** 状態を捨てる（同じタブで利用者が入れ替わるとき）。次の load() は60秒の内でも読む。読み込み中の答えは使わない */
         reset() {
-            generation += 1;
-            data = null;
-            attemptedAt = null;
-            pending = null;
-            failed = false;
-            emit();
+            discard();
+        },
+        /**
+         * 要素の利用者の印（属性 viewer。空の文字はログインしていない）を受ける。まだ知らなければ覚えるだけ（最初の画面で GET を増やさない）、
+         * 覚えた印と違えば状態を捨てて新しい印を覚える。捨てたら真
+         */
+        claim(viewer) {
+            const mark = String(viewer);
+            if (owner === null || owner === mark) {
+                owner = mark;
+                return false;
+            }
+            owner = mark;
+            discard();
+            return true;
         },
         destroy() {
             doc?.removeEventListener?.('visibilitychange', onVisibility);
@@ -236,7 +256,7 @@ export function setSharedStore(store) {
 }
 
 /**
- * 部品が分け合う状態を捨てる。同じタブで利用者が入れ替わるとき（Inertia の画面のログアウト）にアプリが呼ぶ。
+ * 部品が分け合う状態を捨てる。同じタブで利用者が入れ替わるとき（Inertia の画面のログアウト）にアプリが呼ぶ（要素に属性 viewer を付けていれば要らない）。
  * document に foundation-announcements:reset を出しても同じ。今ある部品は数なしで描き直し、次に付いた部品・ベルを開いたとき・
  * 開いている一覧・タブに戻ったときに読み直す（捨てたその場では読まない：ログアウトの要求の前なら前の人の答え、後なら 401 が返るため）
  */
@@ -325,11 +345,19 @@ export function renderBody(segments, labels = {}) {
     return fragment;
 }
 
-/** 2つの部品の共通：Shadow DOM・CSS の読み込みを待つ・状態の購読。属性 preview なら子の JSON だけを描く */
+/**
+ * 2つの部品の共通：Shadow DOM・CSS の読み込みを待つ・状態の購読。属性 preview なら子の JSON だけを描く。
+ * 属性 viewer（利用者の印）があれば、付いたときと値が変わったときに状態へ渡し、状態を読んだときの印と違えば前の人の状態を捨てさせる。
+ * viewer の JS のプロパティは作らない（Vue はプロパティがあればプロパティで渡し、属性の変化を聞けなくなる）
+ */
 class AnnouncementElement extends Base {
     _store = null;
     _ready = false;
     _unsubscribe = null;
+
+    static get observedAttributes() {
+        return ['viewer'];
+    }
 
     static current() {
         return shared === null ? { unread: 0, banners: 0 } : shared.counts();
@@ -347,6 +375,8 @@ class AnnouncementElement extends Base {
             root.append(link);
         }
         this._store ??= this.hasAttribute('preview') ? this._previewStore() : sharedStore();
+        // 読む前に印を比べる（違えば前の人の状態を捨て、下の load() が60秒の内でも読む）
+        this._claimViewer();
         this._unsubscribe?.();
         this._unsubscribe = this._store.subscribe(() => this.render());
         this._store.load();
@@ -357,6 +387,30 @@ class AnnouncementElement extends Base {
         this._unsubscribe?.();
         this._unsubscribe = null;
     }
+
+    /** 付いている要素の印が変わったとき（持続するレイアウトで、画面の移動のたびに属性だけが書き換わる）。付ける前・upgrade の途中は connectedCallback に任せる */
+    attributeChangedCallback(name, oldValue, newValue) {
+        if (name !== 'viewer' || newValue === null || oldValue === newValue || !this.isConnected || this._store === null || this.hasAttribute('preview')) {
+            return;
+        }
+        // この要素の印が前の値から変わったら、状態を捨てたのがこの要素でなくても（同じ画面のほかの要素が先に捨てた）知らせる
+        const discarded = this._claimViewer();
+        if (discarded || oldValue !== null) {
+            this._viewerChanged();
+        }
+        this._store.load();
+    }
+
+    /** 属性 viewer の印を状態に渡す。preview と、属性のない要素（今までの作り）は比べない。状態を捨てたら真 */
+    _claimViewer() {
+        if (this.hasAttribute('preview') || !this.hasAttribute('viewer')) {
+            return false;
+        }
+        return this._store.claim?.(this.getAttribute('viewer')) === true;
+    }
+
+    /** 付いている要素の印が前の値から変わったとき、または印を渡して前の人の状態を捨てたとき */
+    _viewerChanged() {}
 
     /** 運営の画面のプレビュー：子の <script type="application/json">（実行されない）の { items, labels } を描く。API を呼ばない */
     _previewStore() {
@@ -455,6 +509,13 @@ export class AnnouncementBell extends AnnouncementElement {
         }
         // 描画の途中で状態を変えない（markRead は知らせを出し、描き直しを呼ぶ）
         queueMicrotask(() => this._store.markRead(fresh));
+    }
+
+    /** 前の人の一覧（と見えた印 _seen）を次の人に持ち越さない */
+    _viewerChanged() {
+        if (this._open) {
+            this._close(false);
+        }
     }
 
     _close(returnFocus) {

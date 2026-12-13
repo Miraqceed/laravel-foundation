@@ -192,3 +192,65 @@ test('preview の JSON が読めなくても例外を投げず、何も描かな
     await settle();
     assert.ok($(banner, 'section') === null);
 });
+
+test('印のない帯と、印のあるベルを一緒に付けても、GET は1回', async () => {
+    useItems([item({ id: 'I', important: true })]);
+    await mount();
+    const bell = document.createElement('foundation-announcement-bell');
+    bell.setAttribute('viewer', 'A');
+    document.body.append(bell);
+    await settle();
+    assert.equal(fetch.gets().length, 1);
+    assert.equal(AnnouncementBanner.current().banners, 1);
+});
+
+test('前の人が閉じた帯は、印の違う帯が付くと、次の人の答えで出る', async () => {
+    let dismissed = true;
+    fetch = fakeFetch((url, init) => (init.method === 'POST' ? new Response(null, { status: 204 }) : json(summary([item({ id: 'I', important: true, read: dismissed, dismissed })]))));
+    setSharedStore(createStore({ endpoint: ENDPOINT, fetch }));
+    const first = document.createElement('foundation-announcement-banner');
+    first.setAttribute('viewer', 'A');
+    document.body.append(first);
+    await settle();
+    assert.equal($$(first, '[part~="banner-item"]').length, 0);
+    first.remove();
+
+    dismissed = false;
+    const second = document.createElement('foundation-announcement-banner');
+    second.setAttribute('viewer', 'B');
+    document.body.append(second);
+    await settle();
+    assert.equal(fetch.gets().length, 2);
+    assert.equal($$(second, '[part~="banner-item"]').length, 1);
+});
+
+test('preview の要素は印を見ない（分け合う状態を捨てない）', async () => {
+    useItems([item({ id: 'I', important: true })]);
+    const bell = document.createElement('foundation-announcement-bell');
+    bell.setAttribute('viewer', 'A');
+    document.body.append(bell);
+    await settle();
+    const preview = document.createElement('foundation-announcement-banner');
+    preview.setAttribute('preview', '');
+    preview.setAttribute('viewer', 'B');
+    document.body.append(preview);
+    await settle();
+    preview.setAttribute('viewer', 'C');
+    await settle();
+    assert.equal(fetch.gets().length, 1);
+    assert.equal(AnnouncementBanner.current().banners, 1);
+});
+
+test('preview のベルは印が変わっても、開いたままの枠を閉じない', async () => {
+    useItems([]);
+    const bell = document.createElement('foundation-announcement-bell');
+    bell.setAttribute('preview', '');
+    bell.setAttribute('viewer', 'A');
+    document.body.append(bell);
+    await settle();
+    assert.equal($(bell, '[part~="panel"]').hidden, false);
+    bell.setAttribute('viewer', 'B');
+    await settle();
+    assert.equal($(bell, '[part~="panel"]').hidden, false);
+    assert.equal(fetch.calls.length, 0);
+});

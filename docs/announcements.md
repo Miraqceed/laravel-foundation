@@ -166,7 +166,42 @@ Gate::define('foundation.announcements.manage', fn ($admin) => $admin->is_operat
 - 無効（`foundation.announcements.enabled` が偽）なら何も出さない。命令はいつも登録するので、レイアウトに書いたままにできる
 - アプリの CSP の nonce（`Vite::cspNonce()`。パッケージの CSP の中間処理 `foundation.security-headers` の要求では、その nonce）があれば `nonce` を付ける
 - ログインしていない画面に置いても壊れない（API が 401 を返す。ベルは数なしで出て、押すと「お知らせを読み込めませんでした」の枠を開く。帯は出ない）。ただし読み込みの要求が1回増えるので、ログインしている画面のレイアウトにだけ置く
-- **ログアウトのとき**：ログアウト・ログインで文書を読み直さない画面（Inertia など）では、ログアウトのときに `foundation-announcements:reset` の出来事を `document` に出す。部品は前の人の状態（既読・閉じた印）を捨て、次に付いた部品・ベルを開いたとき（一覧を開いたままなら、捨てた直後）・タブに戻ったときに読み直す。出さないと、同じタブで次にログインした人の画面を、最長で60秒（または次にタブへ戻るまで）前の人の印で描く。ログアウトで画面を読み直す作り（Blade のページ）では要らない
+- **ログアウトのとき**：ログアウト・ログインで文書を読み直さない画面（Inertia など）では、ベルと帯に**利用者の印**（属性 `viewer`）を付ける（下の「利用者の印（viewer）」）。部品は、状態を読んだときの印と違う印の要素が付く・付いている要素の印が変わると、前の人の状態（既読・閉じた印）を捨てて読み直す。付けないと、同じタブで次にログインした人の画面を、最長で60秒（または次にタブへ戻るまで）前の人の印で描く。ログアウトで画面を読み直す作り（Blade のページ）では要らない
+
+**利用者の印（viewer）**：印は `Announcements::viewer($user)` で作る。既読の行と同じ利用者（種類 `getMorphClass()` と鍵）を、`APP_KEY` から導いた鍵の HMAC にした16進の32字で、メールアドレス・id を画面に出さない。同じ人ならいつも同じ値（`APP_KEY` を入れ替えると変わり、開いているタブで1回読み直す）。**ログインしていなければ空の文字 `''` を返し、null を返さない**。`APP_KEY` が空なら `RuntimeException`（鍵のないハッシュは id を総当たりで割り出せる）。
+
+```php
+// app/Http/Middleware/HandleInertiaRequests.php の share()
+use Miraqceed\Foundation\Announcements\Announcements;
+
+return [
+    ...parent::share($request),
+    // 最上位に置き、ログインしていない画面でも '' を渡す（ログインしている人の props の中に置くと、ログインの画面で値がなくなる）
+    // 利用者は API の中間処理（foundation.announcements.middleware）と同じガードの人（例：$request->user('admin')）
+    'announcementViewer' => fn () => app(Announcements::class)->viewer($request->user()),
+];
+```
+
+```vue
+<script setup>
+import { usePage } from '@inertiajs/vue3'
+const page = usePage()
+</script>
+
+<template>
+  <foundation-announcement-bell :viewer="page.props.announcementViewer" />
+  <foundation-announcement-banner :viewer="page.props.announcementViewer" />
+</template>
+```
+
+- **共有の props の値は必ず文字列で渡す**（ログインしていなければ `''`）。Vue の `:viewer` は、値が `undefined`・`null` だと属性を外す。属性のない要素は印を比べない（今までの作り）ので、ログアウトの後の画面で前の人の状態が残る。共有の props がない画面（ログインの画面など）でも `''` になるように、共有の props の最上位に置き、`viewer()` の戻り値をそのまま渡す
+- 印は、置いている**すべての**ベル・帯に付ける。空の印 `''` の要素も印として比べるので、ログアウトの後の画面に部品があれば、そこで前の人の状態を捨てる（その画面では API が 401 を返し、ベルは数なしで出る）。部品がない画面（ログインの画面）を挟むときは、次にログインした人の画面で付いた要素が捨てる
+- 印のない要素が混ざっていても壊れない（印のない要素は比べず、分け合う状態に従う）。状態がまだだれのものか分からないときは、最初に付いた印を覚えるだけで、API を呼び直さない
+- 持続するレイアウト（Inertia の `layout`）のように要素が作り直されず、属性だけが書き換わるときも、値が変わったときに比べる。ベルは、自分の印が変わったとき（同じ画面のほかの要素が先に状態を捨てたときも）、開いていた一覧を閉じる
+- 部品は `viewer` の JS のプロパティを作らない。Vue はカスタム要素にプロパティがあればプロパティで渡すが、ないので属性で渡り、部品は属性の変化を聞ける
+- Blade の要素に付けるなら `<foundation-announcement-bell viewer="{{ app(\Miraqceed\Foundation\Announcements\Announcements::class)->viewer(auth()->user()) }}">`（Blade のページは画面を読み直すので、ふつうは要らない）
+
+印を付けられない画面では、ログアウトのときに `foundation-announcements:reset` の出来事を `document` に出しても、前の人の状態を捨てられる。部品は次に付いた部品・ベルを開いたとき（一覧を開いたままなら、捨てた直後）・タブに戻ったときに読み直す。印と一緒に使っても食い違わない（出来事で捨てても、覚えた印は残る。ログアウトの要求の前に前の人の答えを読み直しても、次の人の印で捨てる）。版を上げる前から開いていたタブは、読み直すまで古い部品のまま（印を知らない）なので、出来事を残しておくと、そのタブでも捨てられる。
 
 ```js
 // 例：Inertia のログアウト（ログアウトの要求の前でも後でもよい）
@@ -183,14 +218,14 @@ vue({ template: { compilerOptions: { isCustomElement: (tag) => tag.startsWith('f
 ```
 
 ```vue
-<!-- レイアウト -->
-<foundation-announcement-bell />
-<foundation-announcement-banner />
+<!-- レイアウト。:viewer は上の「利用者の印（viewer）」 -->
+<foundation-announcement-bell :viewer="page.props.announcementViewer" />
+<foundation-announcement-banner :viewer="page.props.announcementViewer" />
 ```
 
-- Vue は要素を作るだけで、中身は部品が描く。サーバーで描く画面（SSR）では空の要素が出て、ブラウザで部品が描く
+- Vue は要素を作るだけで、中身は部品が描く。サーバーで描く画面（SSR）では空の要素（`viewer` の属性は付く）が出て、ブラウザで部品が描く
 - 雛形のスクリプトは画面の移動で読み直されないので、モジュールは1回だけ評価される。レイアウトが移動のたびに作り直されても、作り直された要素は部品の状態から描き、60秒の内は API を呼ばない
-- 同じ理由で、ログアウトのときに `foundation-announcements:reset` を出す（上の「ログアウトのとき」）
+- 同じ理由で、ベルと帯に利用者の印 `viewer` を付ける（上の「ログアウトのとき」）
 
 **Filament のパネル**（render hook。Filament 5.12 で、ベルと帯が出ること・SPA の移動 `->spa()`（`wire:navigate`）で API の読み込みが増えないことを確かめた。**Filament 4 では確かめていない**）：
 
@@ -221,7 +256,7 @@ document.addEventListener('foundation-announcements:change', (e) => { hasBanner.
 ```
 
 - 文言は API の `labels`（翻訳。上の「利用者の API」）。答えが届く前と読めなかったときだけ、部品の既定の文言（ボタンの名前・「読み込んでいます」・「お知らせを読み込めませんでした」・「お知らせはありません」）を出す。既定は `<html lang>` が `en` で始まれば英語、ほかは日本語
-- 部品の状態は、`foundation-announcements:reset` の出来事で捨てられる（上の「ログアウトのとき」）
+- 部品の状態は、状態を読んだときと違う利用者の印（属性 `viewer`）の要素が付く・付いている要素の印が変わると捨てられる。`foundation-announcements:reset` の出来事でも捨てられる（上の「ログアウトのとき」）
 - 答えの知らない鍵は無視する（開いたままのタブに古い部品が残っても動く）
 
 ### 見た目（CSS の変数と `::part()`）
@@ -312,6 +347,6 @@ Custom Elements・Shadow DOM・ES2020 のモジュールが使える今のブラ
 - 利用者への一覧は最新の20件
 - 定期の読み直しはしない（開いたままの画面には、タブに戻ったときか画面を読み込んだときに出る）
 - 画面ごとに読み込む作り（Blade のページ）では、画面を開くたびに API を1回呼ぶ（60秒の使い回しは、同じ文書の中で部品が作り直されたときに効く）
-- 部品の状態はタブの中の1つで、利用者を知らない。ログアウト・ログインで文書を読み直さない画面（Inertia など）は、ログアウトのときに `foundation-announcements:reset` を出す（「貼り方」の「ログアウトのとき」）。出さないと、同じタブで次にログインした人の画面を、最長で60秒（または次にタブへ戻るまで）前の人の既読・閉じた印で描く（お知らせの中身は全員に同じ）
+- 部品の状態はタブの中の1つで、利用者を知るのは要素の利用者の印（属性 `viewer`）からだけ。ログアウト・ログインで文書を読み直さない画面（Inertia など）は、ベルと帯に印を付ける（付けられなければ、ログアウトのときに `foundation-announcements:reset` を出す。「貼り方」の「ログアウトのとき」）。どちらもしないと、同じタブで次にログインした人の画面を、最長で60秒（または次にタブへ戻るまで）前の人の既読・閉じた印で描く（お知らせの中身は全員に同じ）
 - 運営の画面のプレビューは、利用者の画面のアプリの CSS の変数を知らないので、パッケージの既定の色で描く
 - 書いたお知らせを編集しても、読んだ人にもう一度知らせない
