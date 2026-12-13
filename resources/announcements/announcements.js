@@ -8,10 +8,12 @@ const REUSE_MS = 60_000;
 /** タブに戻ったときに読み直すまでの時間 */
 const STALE_MS = 5 * 60_000;
 const CHANGE_EVENT = 'foundation-announcements:change';
+/** アプリがログアウトのときに出す出来事。部品の状態（前の人の既読・閉じた印）を捨てる */
+const RESET_EVENT = 'foundation-announcements:reset';
 
 /**
  * 2つの部品が分け合う状態。GET は1回だけ（同時の呼び出しはまとめ、60秒は使い回す）。
- * 失敗（通信・401・419・5xx・JSON でない答え）は黙って何もしない（state() は null のまま）。
+ * 失敗（通信・401・419・5xx・JSON でない答え）は例外にしない（state() は null のまま、status() は failed）。
  * initial を渡すと、その中身だけを描く状態になり、GET も POST もしない（運営の画面のプレビュー）
  */
 export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fetch?.bind(globalThis), now = () => Date.now(), doc = globalThis.document, initial = null } = {}) {
@@ -20,6 +22,9 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
     let data = initial === null ? null : normalize(initial);
     let attemptedAt = null;
     let pending = null;
+    let failed = false;
+    // reset() のたびに増やす。reset() の前に出した GET の答えは使わない（前の人の答え）
+    let generation = 0;
 
     const counts = () => ({
         unread: data ? data.items.filter((i) => !i.read).length : 0,
@@ -41,19 +46,27 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
     };
 
     const fetchSummary = async () => {
+        const started = generation;
+        let next = null;
         try {
             const response = await fetchImpl(base, { method: 'GET', headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-            if (!response.ok) {
-                return;
-            }
-            const next = normalize(await response.json());
-            if (next !== null) {
-                data = next;
-                emit();
+            if (response.ok) {
+                next = normalize(await response.json());
             }
         } catch {
-            // 通信の失敗・JSON でない答え：何も出さない
+            // 通信の失敗・JSON でない答え：下で失敗として扱う
         }
+        if (started !== generation) {
+            return;
+        }
+        if (next !== null) {
+            data = next;
+            failed = false;
+        } else {
+            // 前に読めた答えがあれば、それを描き続ける
+            failed = data === null;
+        }
+        emit();
     };
 
     const load = ({ force = false } = {}) => {
@@ -67,8 +80,13 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
             return Promise.resolve();
         }
         attemptedAt = now();
-        pending = fetchSummary().finally(() => { pending = null; });
-        return pending;
+        const current = fetchSummary().finally(() => {
+            if (pending === current) {
+                pending = null;
+            }
+        });
+        pending = current;
+        return current;
     };
 
     const send = (path, body) => {
@@ -92,6 +110,16 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
     return {
         load,
         state: () => (data === null ? null : { unread: counts().unread, items: data.items, labels: data.labels }),
+        /** ready（答えがある）・loading（初めの読み込みの途中）・failed（読めなかった）・idle（まだ読んでいない） */
+        status() {
+            if (data !== null) {
+                return 'ready';
+            }
+            if (pending) {
+                return 'loading';
+            }
+            return failed || base === null ? 'failed' : 'idle';
+        },
         counts,
         subscribe(fn) {
             listeners.add(fn);
@@ -121,6 +149,15 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
             target.read = true;
             emit();
             send(`${encodeURIComponent(id)}/dismiss`, {});
+        },
+        /** 状態を捨てる（同じタブで利用者が入れ替わるとき）。次の load() は60秒の内でも読む。読み込み中の答えは使わない */
+        reset() {
+            generation += 1;
+            data = null;
+            attemptedAt = null;
+            pending = null;
+            failed = false;
+            emit();
         },
         destroy() {
             doc?.removeEventListener?.('visibilitychange', onVisibility);
@@ -188,6 +225,15 @@ export function setSharedStore(store) {
     shared = store;
 }
 
+/**
+ * 部品が分け合う状態を捨てる。同じタブで利用者が入れ替わるとき（Inertia の画面のログアウト）にアプリが呼ぶ。
+ * document に foundation-announcements:reset を出しても同じ。今ある部品は数なしで描き直し、次に付いた部品か、
+ * ベルを開いたときに読み直す（その場では読まない：ログアウトの要求の前なら前の人の答え、後なら 401 が返るため）
+ */
+export function reset() {
+    shared?.reset?.();
+}
+
 function sharedStore() {
     if (shared === null) {
         const script = globalThis.document?.querySelector(SCRIPT_SELECTOR);
@@ -212,6 +258,20 @@ function el(tag, attrs = {}, ...children) {
     }
     node.append(...children.filter((c) => c !== null && c !== undefined));
     return node;
+}
+
+/**
+ * API の labels が届く前・読めなかったときの文言。パッケージの翻訳（ja・en）と同じ文で、<html lang> が en で始まれば英語、ほかは日本語。
+ * 読み込み中・失敗の文は API が答えないときにしか出ないので、ここにだけ持つ
+ */
+const FALLBACK_LABELS = {
+    ja: { bell: 'お知らせ', empty: 'お知らせはありません', loading: '読み込んでいます', failed: 'お知らせを読み込めませんでした' },
+    en: { bell: 'Announcements', empty: 'No announcements', loading: 'Loading…', failed: 'Announcements could not be loaded' },
+};
+
+function fallbackLabels() {
+    const lang = globalThis.document?.documentElement?.getAttribute('lang') ?? '';
+    return /^en\b/i.test(lang) ? FALLBACK_LABELS.en : FALLBACK_LABELS.ja;
 }
 
 function format(template, values) {
@@ -299,8 +359,9 @@ class AnnouncementElement extends Base {
         return createStore({ initial });
     }
 
+    /** API の labels（翻訳）。届く前と読めなかったときは、画面の言語（<html lang>）の既定 */
     _labels() {
-        return this._store?.state()?.labels ?? {};
+        return { ...fallbackLabels(), ...(this._store?.state()?.labels ?? {}) };
     }
 
     render() {}
@@ -361,15 +422,29 @@ export class AnnouncementBell extends AnnouncementElement {
     }
 
     _show() {
-        const state = this._store.state();
-        this._seen = new Set((state?.items ?? []).filter((i) => !i.read).map((i) => i.id));
+        this._seen = new Set();
         this._open = true;
+        // まだ読んでいなければ（reset() の後など）読む。60秒の内なら読まない
+        this._store.load();
+        // 見えた未読の既読は render() が送る（開いている間に届いた答え・読み直しで出たものも同じ）
         this.render();
         this._heading.focus();
-        // 一覧で全文が読めるので、開いたときに見えたものを既読にする（未読がなければ送らない）
-        if (this._seen.size > 0) {
-            this._store.markRead((state?.items ?? []).map((i) => i.id));
+    }
+
+    /** 一覧で全文が読めるので、開いている間に見えた未読を既読にする。点は閉じるまで残す（_seen） */
+    _markVisible(items) {
+        if (this.hasAttribute('preview')) {
+            return;
         }
+        const fresh = items.filter((i) => !i.read && !this._seen.has(i.id)).map((i) => i.id);
+        if (fresh.length === 0) {
+            return;
+        }
+        for (const id of fresh) {
+            this._seen.add(id);
+        }
+        // 描画の途中で状態を変えない（markRead は知らせを出し、描き直しを呼ぶ）
+        queueMicrotask(() => this._store.markRead(fresh));
     }
 
     _close(returnFocus) {
@@ -407,13 +482,18 @@ export class AnnouncementBell extends AnnouncementElement {
         if (!this._open) {
             return;
         }
-        const items = this._store.state()?.items ?? [];
+        const state = this._store.state();
+        const items = state?.items ?? [];
         if (items.length === 0) {
+            // 答えがない間は、読み込み中か読めなかったかを出す（空の枠にしない）
+            const status = this._store.status?.() ?? 'ready';
+            const text = state !== null || status === 'ready' ? labels.empty : (status === 'failed' ? labels.failed : labels.loading);
             const empty = el('p', { class: 'empty' });
-            empty.textContent = labels.empty ?? '';
+            empty.textContent = text ?? '';
             this._list.append(empty);
             return;
         }
+        this._markVisible(items);
         const list = el('ul', { class: 'items' });
         for (const item of items) {
             const unreadMark = !item.read || this._seen.has(item.id);
@@ -534,6 +614,12 @@ export function define() {
     if (!registry.get('foundation-announcement-banner')) {
         registry.define('foundation-announcement-banner', AnnouncementBanner);
     }
+    if (!listeningReset) {
+        globalThis.document?.addEventListener(RESET_EVENT, reset);
+        listeningReset = true;
+    }
 }
+
+let listeningReset = false;
 
 define();

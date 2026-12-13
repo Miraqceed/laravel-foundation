@@ -3,7 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { window, settle, cssFails, fakeFetch, json, item, summary, labels } from './setup.mjs';
-import { createStore, setSharedStore, define, AnnouncementBell, renderBody } from '../../resources/announcements/announcements.js';
+import { createStore, setSharedStore, define, reset, AnnouncementBell, renderBody } from '../../resources/announcements/announcements.js';
 
 const ENDPOINT = 'https://app.example/foundation/announcements';
 let fetch;
@@ -128,6 +128,107 @@ test('開いたとき、見えている全件の id で既読を1回送る。未
     await settle();
     assert.equal(fetch.posts().length, 1);
     assert.equal($$(bell, '.dot').length, 0);
+});
+
+/** 答えを試験が返すまで待たせる fetch。release(answer) で最も古い GET に答える */
+function heldFetch() {
+    const waiting = [];
+    const fn = fakeFetch((url, init) => (init.method === 'POST'
+        ? new Response(null, { status: 204 })
+        : new Promise((resolve) => waiting.push(resolve))));
+    fn.release = (answer) => waiting.shift()(answer);
+    return fn;
+}
+
+test('答えが届く前に開くと「読み込んでいます」。届いたら一覧を出し、見えた未読を既読にして札を消す', async () => {
+    fetch = heldFetch();
+    setSharedStore(createStore({ endpoint: ENDPOINT, fetch }));
+    const bell = await mountBell();
+    $(bell, 'button').click();
+    await settle();
+    assert.match($(bell, '[part~="panel"]').textContent, /読み込んでいます/);
+    assert.equal(fetch.posts().length, 0);
+
+    fetch.release(json(summary([item({ id: 'A' }), item({ id: 'B', read: true })])));
+    await settle();
+    assert.equal($$(bell, '[part~="item"]').length, 2);
+    assert.equal(fetch.posts().length, 1);
+    assert.deepEqual(JSON.parse(fetch.posts()[0].body), { ids: ['A'] });
+    assert.equal($(bell, 'button').getAttribute('aria-label'), 'お知らせ');
+    assert.ok($(bell, '[part~="badge"]') === null);
+    // 開いている間は、見えた時に未読だったものに点を残す
+    assert.equal($$(bell, '.dot').length, 1);
+});
+
+test('読み込みに失敗した後に開くと「お知らせを読み込めませんでした」。空の枠にしない', async () => {
+    fetch = fakeFetch(() => json({ message: 'Unauthenticated.' }, 401));
+    setSharedStore(createStore({ endpoint: ENDPOINT, fetch }));
+    const bell = await mountBell();
+    $(bell, 'button').click();
+    await settle();
+    assert.match($(bell, '[part~="panel"]').textContent, /お知らせを読み込めませんでした/);
+    assert.equal(fetch.posts().length, 0);
+});
+
+test('答えが届く前でも、英語の画面（<html lang="en">）では既定の文言が英語', async () => {
+    document.documentElement.setAttribute('lang', 'en');
+    try {
+        fetch = heldFetch();
+        setSharedStore(createStore({ endpoint: ENDPOINT, fetch }));
+        const bell = await mountBell();
+        assert.equal($(bell, 'button').getAttribute('aria-label'), 'Announcements');
+        $(bell, 'button').click();
+        await settle();
+        assert.match($(bell, '[part~="panel"]').textContent, /Loading/);
+    } finally {
+        document.documentElement.removeAttribute('lang');
+    }
+});
+
+test('一覧を開いている間に読み直しで新しく出た未読も既読にする', async () => {
+    let answer = summary([item({ id: 'A' })]);
+    fetch = fakeFetch((url, init) => (init.method === 'POST' ? new Response(null, { status: 204 }) : json(answer)));
+    const store = createStore({ endpoint: ENDPOINT, fetch });
+    setSharedStore(store);
+    const bell = await mountBell();
+    $(bell, 'button').click();
+    await settle();
+    assert.equal(fetch.posts().length, 1);
+
+    answer = summary([item({ id: 'N', title: '新しいお知らせ' }), item({ id: 'A', read: true })]);
+    await store.load({ force: true });
+    await settle();
+    assert.equal($$(bell, '[part~="item"]').length, 2);
+    assert.equal(fetch.posts().length, 2);
+    assert.deepEqual(JSON.parse(fetch.posts()[1].body), { ids: ['N'] });
+    assert.ok($(bell, '[part~="badge"]') === null);
+    assert.equal($$(bell, '.dot').length, 2);
+});
+
+test('利用者が入れ替わるとき：reset() で前の人の状態を捨て、次に付いた部品は GET し直す', async () => {
+    useItems([item({ id: 'A' })]);
+    const first = await mountBell();
+    assert.equal($(first, 'button').getAttribute('aria-label'), 'お知らせ（未読 1 件）');
+    reset();
+    await settle();
+    assert.equal($(first, 'button').getAttribute('aria-label'), 'お知らせ');
+    assert.deepEqual(AnnouncementBell.current(), { unread: 0, banners: 0 });
+    first.remove();
+    await mountBell();
+    assert.equal(fetch.gets().length, 2, '60秒の内でも読み直す');
+});
+
+test('document の foundation-announcements:reset の出来事でも状態を捨てる', async () => {
+    useItems([item({ id: 'A' })]);
+    const bell = await mountBell();
+    document.dispatchEvent(new window.CustomEvent('foundation-announcements:reset'));
+    await settle();
+    assert.equal($(bell, 'button').getAttribute('aria-label'), 'お知らせ');
+    // 開けば読み直す
+    $(bell, 'button').click();
+    await settle();
+    assert.equal(fetch.gets().length, 2);
+    assert.equal($$(bell, '[part~="item"]').length, 1);
 });
 
 test('Esc で閉じ、焦点がボタンに戻る', async () => {

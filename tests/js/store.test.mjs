@@ -233,3 +233,45 @@ test('初めのデータを渡した状態（プレビュー）は GET も POST 
     assert.equal(fetch.calls.length, 0);
     assert.deepEqual(store.counts(), { unread: 0, banners: 0 });
 });
+
+test('reset() は状態を捨てて知らせ、読み込み中だった答えは使わず、次の load() は60秒の内でも GET する', async () => {
+    const waiting = [];
+    const fetch = fakeFetch(() => new Promise((resolve) => waiting.push(resolve)));
+    const now = clock();
+    const store = createStore({ endpoint: ENDPOINT, fetch, now });
+    let changes = 0;
+    store.subscribe(() => { changes += 1; });
+
+    const first = store.load();
+    store.reset();
+    assert.equal(changes, 1);
+    assert.equal(store.state(), null);
+    waiting.shift()(json(summary([item({ id: 'OLD' })])));
+    await first;
+    await settle();
+    assert.equal(store.state(), null, '前の人の答えを使わない');
+
+    const second = store.load();
+    assert.equal(fetch.gets().length, 2);
+    waiting.shift()(json(summary([item({ id: 'NEW' })])));
+    await second;
+    assert.deepEqual(store.state().items.map((i) => i.id), ['NEW']);
+});
+
+test('status()：読み込む前・読み込み中・読めた・失敗', async () => {
+    const waiting = [];
+    const fetch = fakeFetch(() => new Promise((resolve) => waiting.push(resolve)));
+    const now = clock();
+    const store = createStore({ endpoint: ENDPOINT, fetch, now });
+    assert.equal(store.status(), 'idle');
+    const p = store.load();
+    assert.equal(store.status(), 'loading');
+    waiting.shift()(json({ message: 'Server Error' }, 500));
+    await p;
+    assert.equal(store.status(), 'failed');
+    now.advance(61_000);
+    const q = store.load();
+    waiting.shift()(json(summary([])));
+    await q;
+    assert.equal(store.status(), 'ready');
+});
