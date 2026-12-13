@@ -31,7 +31,8 @@
 <td><span class="fa-state fa-state-{{ $row['state'] }}">{{ __('foundation::announcements.admin.states.'.$row['state']) }}</span></td>
 <td>{{ $local($announcement->starts_at) }} 〜 {{ $local($announcement->ends_at) }}</td>
 <td>{{ __('foundation::announcements.admin.reads_count', ['count' => $row['readers']]) }}</td>
-<td class="fa-actions">
+<td>
+<div class="fa-actions">
 <a href="{{ route('foundation.announcements.admin.edit', $announcement->public_id) }}">{{ __('foundation::announcements.admin.edit_link') }}</a>
 @if ($row['state'] === 'live')
 <form method="post" action="{{ route('foundation.announcements.admin.end', $announcement->public_id) }}">
@@ -40,6 +41,7 @@
 </form>
 @endif
 <a href="{{ route('foundation.announcements.admin.delete', $announcement->public_id) }}">{{ __('foundation::announcements.admin.delete') }}</a>
+</div>
 </td>
 </tr>
 @endforeach

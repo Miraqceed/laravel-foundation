@@ -4,7 +4,7 @@
 .fa-admin h1 { font-size: 1.5rem; margin: 0 0 1rem; }
 .fa-admin h2 { font-size: 1.2rem; margin: 0 0 .5rem; }
 .fa-admin h3 { font-size: 1rem; margin: 1rem 0 .5rem; }
-.fa-admin a { color: #2457c5; }
+.fa-admin a:not(.fa-button) { color: #2457c5; }
 .fa-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .fa-status { background: #e6f4ea; border: 1px solid #a7d7b4; border-radius: 6px; padding: .5rem .75rem; }
 .fa-empty { color: #59636e; }
@@ -12,8 +12,8 @@
 .fa-table th, .fa-table td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid #d0d7de; vertical-align: top; }
 .fa-actions { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }
 .fa-actions form { margin: 0; }
-.fa-badge { display: inline-block; background: #2457c5; color: #fff; border-radius: 4px; padding: 0 .4rem; font-size: .8rem; }
-.fa-state { font-size: .85rem; border-radius: 4px; padding: .1rem .4rem; border: 1px solid #d0d7de; }
+.fa-badge { display: inline-block; background: #2457c5; color: #fff; border-radius: 4px; padding: 0 .4rem; font-size: .8rem; white-space: nowrap; }
+.fa-state { font-size: .85rem; border-radius: 4px; padding: .1rem .4rem; border: 1px solid #d0d7de; white-space: nowrap; }
 .fa-state-live { background: #e6f4ea; border-color: #a7d7b4; }
 .fa-state-scheduled { background: #eef3fc; border-color: #b6c8ee; }
 .fa-state-ended, .fa-state-draft { background: #f6f8fa; color: #59636e; }
@@ -31,7 +31,8 @@
 .fa-link-button { font: inherit; background: none; border: 0; padding: 0; color: #2457c5; text-decoration: underline; cursor: pointer; min-height: 40px; }
 .fa-errors { background: #fdecea; border: 1px solid #f1aeb5; border-radius: 6px; padding: .5rem .75rem; margin-bottom: 1rem; }
 .fa-preview { background: #fff; border: 1px dashed #59636e; border-radius: 8px; padding: 1rem; margin-bottom: 1.5rem; }
-.fa-sample-banner { background: #eef3fc; color: #17357a; border-left: 4px solid #2457c5; padding: .5rem .75rem; display: flex; flex-direction: column; gap: .25rem; }
+.fa-sample-banner { background: #eef3fc; color: #17357a; border-left: 4px solid #2457c5; padding: .5rem .75rem; display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
+.fa-sample-head { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: 0; }
 .fa-sample-item { border: 1px solid #d0d7de; border-radius: 8px; padding: .5rem .75rem; }
 .fa-sample-body { white-space: normal; }
 .fa-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

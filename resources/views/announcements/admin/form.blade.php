@@ -22,15 +22,13 @@
 @if ($preview['important'])
 <h3>{{ __('foundation::announcements.admin.preview_banner') }}</h3>
 <div class="fa-sample-banner">
-<span class="fa-badge">{{ __('foundation::announcements.labels.important') }}</span>
-<strong>{{ $preview['title'] }}</strong>
+<p class="fa-sample-head"><span class="fa-badge">{{ __('foundation::announcements.labels.important') }}</span> <strong>{{ $preview['title'] }}</strong></p>
 <div class="fa-sample-body">@include('foundation::announcements.admin._body', ['parts' => $preview['body']])</div>
 </div>
 @endif
 <h3>{{ __('foundation::announcements.admin.preview_item') }}</h3>
 <div class="fa-sample-item">
-@if ($preview['important'])<span class="fa-badge">{{ __('foundation::announcements.labels.important') }}</span>@endif
-<strong>{{ $preview['title'] }}</strong>
+<p class="fa-sample-head">@if ($preview['important'])<span class="fa-badge">{{ __('foundation::announcements.labels.important') }}</span> @endif<strong>{{ $preview['title'] }}</strong></p>
 <div class="fa-sample-body">@include('foundation::announcements.admin._body', ['parts' => $preview['body']])</div>
 </div>
 </section>
