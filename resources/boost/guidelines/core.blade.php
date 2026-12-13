@@ -1,6 +1,6 @@
 ## miraqceed/laravel-foundation
 
-どのアプリにも要る部品（テストの守り・CSV・ログインのロック・CSP・見張りと知らせ・AI の費用の上限等）を1つにまとめたパッケージ。設定を持つ部品は `config/foundation.php` で有効にする。CSV・非負整数の計算・予約メールドメインの判定と入力の検証の規則・秘密を伏せる部品・メールの本文の打ち消しは、設定なしで呼び出せる。**ただしテストの DB の守りだけは入れた時点で効く**（テストの DB の名前に `test` か `testing` が語として要る。止まったら `docs/test-safety.md`）。自前で書き直す前に、`vendor/miraqceed/laravel-foundation/docs/` の説明書（`test-safety.md`・`csv.md`・`files.md`・`uploads.md`・`integer-math.md`・`reserved-email-domains.md`・`email-input.md`・`mail-safety.md`・`redaction.md`・`privacy.md`・`login.md`・`attempts.md`・`two-factor.md`・`accounts.md`・`one-time-codes.md`・`machine-tokens.md`・`data-files.md`・`once-notices.md`・`retention.md`・`database-timezone.md`・`database-locks.md`・`deploy-check.md`・`integrity.md`・`failures.md`・`http.md`・`validation-ja.md`・`japan-address.md`・`child-processes.md`・`security.md`・`turnstile.md`・`health.md`・`monitoring.md`・`queue.md`・`ai.md`・`ssrf.md`）を読む。
+どのアプリにも要る部品（テストの守り・CSV・ログインのロック・CSP・見張りと知らせ・AI の費用の上限等）を1つにまとめたパッケージ。設定を持つ部品は `config/foundation.php` で有効にする。CSV・非負整数の計算・予約メールドメインの判定と入力の検証の規則・秘密を伏せる部品・メールの本文の打ち消しは、設定なしで呼び出せる。**ただしテストの DB の守りだけは入れた時点で効く**（テストの DB の名前に `test` か `testing` が語として要る。止まったら `docs/test-safety.md`）。自前で書き直す前に、`vendor/miraqceed/laravel-foundation/docs/` の説明書（`test-safety.md`・`csv.md`・`files.md`・`uploads.md`・`integer-math.md`・`reserved-email-domains.md`・`email-input.md`・`mail-safety.md`・`redaction.md`・`privacy.md`・`login.md`・`attempts.md`・`two-factor.md`・`accounts.md`・`one-time-codes.md`・`machine-tokens.md`・`data-files.md`・`once-notices.md`・`announcements.md`・`retention.md`・`database-timezone.md`・`database-locks.md`・`deploy-check.md`・`integrity.md`・`failures.md`・`http.md`・`validation-ja.md`・`japan-address.md`・`child-processes.md`・`security.md`・`turnstile.md`・`health.md`・`monitoring.md`・`queue.md`・`ai.md`・`ssrf.md`）を読む。
 
 ### テストの守り（`docs/test-safety.md`）
 
@@ -143,6 +143,13 @@ Fortify::authenticateUsing(new AuthenticateWithLoginLock(new LoginLock(new Norma
 - トランザクションの中で呼ぶと `NoticeResult::Deferred`（取る・送るは確定の後。結果は返らない）。
 - キューで送るときは、確かめで `claim()` し、ジョブは送る直前に `$claim->holds()` が偽なら送らない。送れたら `sent()`、投げたら `release()`。取り直しの分（`claimMinutes:`・`foundation.notices.claim_minutes`）はキューの待ち＋`retry_after` より長くする。
 - 古い印は `model:prune` を schedule に入れ、`--model` で `Miraqceed\Foundation\Notices\Notice` を指す。`keepUntil` は回が終わった後にする（印が先に消えると、同じ回をもう一度送る）。
+
+### 運営から利用者へのお知らせ（`docs/announcements.md`）
+
+- 運営から利用者全員への掲示（保守の予告・新しい機能の案内）を、お知らせの表・既読の列・運営の画面で自前で書かない。`foundation.announcements.enabled` を真にして `php artisan migrate` し、`Miraqceed\Foundation\Announcements\Announcements` を使う。
+- 本文を HTML にしない（`v-html`・`{!! !!}` で出さない）。サーバーの `Announcements\Body::parse()` の部分の並びを、文字として描く。リンクは `https:` とこのサイトの道だけ。
+- 運営の画面の Gate `foundation.announcements.manage` をアプリが定める（定めなければ誰も開けない）。入口の守り（運営のガード・二段階認証）は `foundation.announcements.admin.middleware` に並べる。監査の記録は出来事 `AnnouncementSaved`・`AnnouncementDeleted` を聞いて書く。
+- `model:prune` を schedule に追加し、`--model` で `Miraqceed\Foundation\Announcements\Announcement` と `AnnouncementRead` を指す。台帳を使わないアプリは、利用者を消すときに `forgetReader($user)` を呼ぶ。
 
 ### 消す決まりの台帳と、台帳からの消去（`docs/retention.md`）
 

@@ -2,6 +2,7 @@
 
 ## 未公開
 
+- 運営から利用者へのお知らせ（名前空間 `Announcements`。`docs/announcements.md`）。**導入しただけでは変わらない**（`foundation.announcements.enabled` を真にしたときだけ、表・経路・画面ができる）。表 `foundation_announcements`・`foundation_announcement_reads`（`vendor:publish --tag=foundation-announcement-migrations`）。見せる判定 `Announcements::visible()`（公開・開始の後・終了の前・対象が全員。UTC で比べる）の1か所。利用者の API `GET {path}`・`POST {path}/read`・`POST {path}/{id}/dismiss`（JSON だけ・`no-store`・ログインしていなければ 401 の JSON・見せていない id は同じ 404）。本文は HTML にせず部分の並びに解く `Announcements\Body::parse()`（`https:` とこのサイトの道だけをリンクにする）。運営が書く画面（Blade・JavaScript なし・`can:foundation.announcements.manage` を必ず追加する。`vendor:publish --tag=foundation-announcement-views`）と出来事 `AnnouncementSaved`・`AnnouncementDeleted`。台帳に2つの表を追加し、`model:prune` で古い行を消す。台帳を使わないアプリ向けに `forgetReader()`。画面の部品（ベルと帯）も、同じ版で追加する予定（部品が入ってから版を出す）
 - 説明書：Fortify 1.45 から、`LoginRateLimiter` の鍵が、登録のある利用者では `user:<id>|IP` になることを書き足した（どちらの形も IP をそのまま含む。`foundation.privacy.keyed_rate_limiter` を有効にしていれば、どちらも `APP_KEY` の HMAC になる）。コードは変わらない。`docs/privacy.md`・`docs/login.md`
 
 ## 0.9.0

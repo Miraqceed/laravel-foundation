@@ -170,6 +170,9 @@ class InstallCommandTest extends TestCase
             // 知らせを1回だけ送る（回を鍵に・戻して繰り返し確かめる・トランザクションの中・キューの holds・期限で消す）
             'once-notices.md', 'Miraqceed\Foundation\Notices\OnceNotices::send', 'foundation.notices.enabled', 'keepOnFailure',
             'NoticeResult::Deferred', '$claim->holds()', 'retry_after', 'Miraqceed\Foundation\Notices\Notice',
+            // 運営から利用者へのお知らせ（自前で書かない・本文を HTML にしない・Gate はアプリ・model:prune）
+            'announcements.md', 'foundation.announcements.enabled', 'Body::parse()', 'foundation.announcements.manage',
+            'AnnouncementSaved', 'Miraqceed\\Foundation\\Announcements\\Announcement', 'forgetReader',
             // 消す決まりの台帳（すべての表・行を残す表のすべての列・試しの2行・握って確かめ直す・本番の schedule）
             'retention.md', 'Miraqceed\Foundation\Retention\DataMap', 'foundation.retention.map', 'DataMapAssertions::assertCoversSchema()',
             'DataMapAssertions::assertScheduled()', 'Miraqceed\Foundation\Retention\Erasure', 'OwnerErased', 'retention_schedule',
