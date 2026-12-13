@@ -28,6 +28,9 @@ class Announcements
     /** 利用者への答えの形の版（部品は知らない鍵を無視する） */
     public const VERSION = 1;
 
+    /** 利用者の印の鍵を APP_KEY から導くときの用途の名前（ほかの部品の鍵と分ける） */
+    private const VIEWER_PURPOSE = 'miraqceed/laravel-foundation announcement viewer';
+
     /** パッケージの経路で返すファイルと、その Content-Type */
     public const ASSETS = [
         'admin.css' => 'text/css; charset=utf-8',
@@ -129,6 +132,29 @@ class Announcements
             ->where('reader_type', $reader->type)
             ->where('reader_id', $reader->id)
             ->delete();
+    }
+
+    /**
+     * 部品の属性 viewer に渡す利用者の印（docs/announcements.md の「ログアウトのとき」）。部品は、状態を読んだときの印と違う印の要素が
+     * 付く・属性が変わると、前の人の状態を捨てて読み直す。中身は既読の行と同じ利用者（種類と鍵）を APP_KEY から導いた鍵で HMAC にした
+     * 16進の32字で、メール・id を画面に出さない。ログインしていなければ空の文字（null を返さない：Vue は null の属性を外し、部品が比べなくなる）
+     *
+     * @throws \RuntimeException app.key が空のとき（鍵のないハッシュは id を総当たりで割り出せる）
+     */
+    public function viewer(?Authenticatable $user): string
+    {
+        if ($user === null) {
+            return '';
+        }
+
+        $secret = config('app.key');
+        if (! is_string($secret) || $secret === '') {
+            throw new \RuntimeException('お知らせの利用者の印を作れません。APP_KEY（app.key）を設定してください');
+        }
+
+        $reader = Reader::of($user);
+
+        return substr(hash_hmac('sha256', $reader->type."\n".$reader->id, hash_hkdf('sha256', $secret, 32, self::VIEWER_PURPOSE)), 0, 32);
     }
 
     /**
