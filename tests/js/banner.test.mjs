@@ -240,3 +240,17 @@ test('preview の要素は印を見ない（分け合う状態を捨てない）
     assert.equal(fetch.gets().length, 1);
     assert.equal(AnnouncementBanner.current().banners, 1);
 });
+
+test('preview のベルは印が変わっても、開いたままの枠を閉じない', async () => {
+    useItems([]);
+    const bell = document.createElement('foundation-announcement-bell');
+    bell.setAttribute('preview', '');
+    bell.setAttribute('viewer', 'A');
+    document.body.append(bell);
+    await settle();
+    assert.equal($(bell, '[part~="panel"]').hidden, false);
+    bell.setAttribute('viewer', 'B');
+    await settle();
+    assert.equal($(bell, '[part~="panel"]').hidden, false);
+    assert.equal(fetch.calls.length, 0);
+});

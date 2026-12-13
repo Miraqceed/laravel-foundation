@@ -421,6 +421,27 @@ test('付いているベルの印が変わると（持続するレイアウト�
     assert.equal(fetch.posts().length, 0, '前の人の一覧で、次の人の既読を送らない');
 });
 
+test('ベルが2つあり両方の印が同時に変わっても、どちらの一覧も閉じ、次の人の既読を送らない', async () => {
+    useUsers();
+    const first = await mountBellAs('A');
+    const second = await mountBellAs('A');
+    // 枠の外のクリックで互いに閉じるので、押さずに開く
+    first._show();
+    second._show();
+    await settle();
+    assert.equal($(first, 'button').getAttribute('aria-expanded'), 'true');
+    assert.equal($(second, 'button').getAttribute('aria-expanded'), 'true');
+
+    signedIn = 'B';
+    first.setAttribute('viewer', 'B');
+    second.setAttribute('viewer', 'B');
+    await settle();
+    assert.equal(fetch.gets().length, 2);
+    assert.equal($(first, 'button').getAttribute('aria-expanded'), 'false');
+    assert.equal($(second, 'button').getAttribute('aria-expanded'), 'false');
+    assert.equal(fetch.posts().length, 0, '前の人の一覧で、次の人の既読を送らない');
+});
+
 test('印のない要素は比べない（今までの作り）。属性を外しても捨てない', async () => {
     useUsers();
     const marked = await mountBellAs('A');

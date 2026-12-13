@@ -390,10 +390,12 @@ class AnnouncementElement extends Base {
 
     /** 付いている要素の印が変わったとき（持続するレイアウトで、画面の移動のたびに属性だけが書き換わる）。付ける前・upgrade の途中は connectedCallback に任せる */
     attributeChangedCallback(name, oldValue, newValue) {
-        if (name !== 'viewer' || newValue === null || oldValue === newValue || !this.isConnected || this._store === null) {
+        if (name !== 'viewer' || newValue === null || oldValue === newValue || !this.isConnected || this._store === null || this.hasAttribute('preview')) {
             return;
         }
-        if (this._claimViewer()) {
+        // この要素の印が前の値から変わったら、状態を捨てたのがこの要素でなくても（同じ画面のほかの要素が先に捨てた）知らせる
+        const discarded = this._claimViewer();
+        if (discarded || oldValue !== null) {
             this._viewerChanged();
         }
         this._store.load();
@@ -407,7 +409,7 @@ class AnnouncementElement extends Base {
         return this._store.claim?.(this.getAttribute('viewer')) === true;
     }
 
-    /** 付いている要素の印が変わり、前の人の状態を捨てたとき */
+    /** 付いている要素の印が前の値から変わったとき、または印を渡して前の人の状態を捨てたとき */
     _viewerChanged() {}
 
     /** 運営の画面のプレビュー：子の <script type="application/json">（実行されない）の { items, labels } を描く。API を呼ばない */
