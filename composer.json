@@ -1,9 +1,9 @@
 {
     "name": "miraqceed/laravel-foundation",
-    "description": "どの Laravel のアプリにも要る部品（テストの守り・CSV・ログインのロック・アカウントの守り・CSP・見張り・本番の設定の点検・改ざんの検知・日本の住所）",
+    "description": "どの Laravel のアプリにも要る部品（テストの守り・CSV・ログインのロック・アカウントの守り・CSP・見張り・本番の設定の点検・改ざんの検知・運営からのお知らせ・日本の住所）",
     "type": "library",
     "license": "MIT",
-    "keywords": ["laravel", "csv", "csp", "monitoring", "security", "two-factor", "turnstile", "japan"],
+    "keywords": ["laravel", "csv", "csp", "monitoring", "security", "two-factor", "turnstile", "announcements", "japan"],
     "homepage": "https://github.com/Miraqceed/laravel-foundation",
     "authors": [
         {
