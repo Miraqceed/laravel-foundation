@@ -18,9 +18,9 @@ use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Session\SessionManager;
-use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\Compilers\BladeCompiler;
 use Laravel\Ai\Events\ClassificationFailed;
 use Laravel\Ai\Events\Classified;
 use Laravel\Ai\Events\Classifying;
@@ -346,8 +346,11 @@ class FoundationServiceProvider extends ServiceProvider
             $this->loadMigrationsFrom(__DIR__.'/../database/notice-migrations');
         }
 
-        // お知らせの部品のスクリプトのタグ。命令はいつも登録し、無効なら何も出さない（レイアウトに書いたままにできる）
-        Blade::directive('foundationAnnouncements', fn () => '<?php echo app(\\'.Announcements::class.'::class)->scripts(); ?>');
+        // お知らせの部品のスクリプトのタグ。命令はいつも登録し、無効なら何も出さない（レイアウトに書いたままにできる）。
+        // コンパイラーが作られたときに登録する（起動の時点で作ると、後から決めたコンパイル先の設定が効かなくなる）
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade): void {
+            $blade->directive('foundationAnnouncements', fn () => '<?php echo app(\\'.Announcements::class.'::class)->scripts(); ?>');
+        });
 
         // お知らせの表と経路も、有効なときだけ（導入しただけでは作らない）。route:cache の後は経路をキャッシュから読む
         if (config('foundation.announcements.enabled')) {
