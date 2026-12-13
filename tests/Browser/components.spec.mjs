@@ -161,3 +161,88 @@ test('スクリプトのタグが2つ（違う id）あっても、コンソー�
     await expect(rows).toHaveCount(2);
     await expectNoViolations(page);
 });
+
+/** 同じタブの利用者を替える（ログアウト・ログインの代わり。試験のアプリはクッキー __test_user の id を利用者にする） */
+async function signInAs(context, baseURL, id) {
+    await context.addCookies([{ name: '__test_user', value: String(id), url: baseURL }]);
+}
+
+/** ベルと帯を、印 viewer を付けて作り直す（Inertia の画面の移動の代わり） */
+async function remountWithViewer(page, viewer) {
+    await page.evaluate((mark) => {
+        const header = document.querySelector('header.site');
+        const main = document.querySelector('main');
+        header.querySelector('foundation-announcement-bell').remove();
+        main.querySelector('foundation-announcement-banner').remove();
+        const bell = document.createElement('foundation-announcement-bell');
+        const banner = document.createElement('foundation-announcement-banner');
+        bell.setAttribute('viewer', mark);
+        banner.setAttribute('viewer', mark);
+        header.append(bell);
+        main.prepend(banner);
+    }, viewer);
+}
+
+/** 利用者1で帯を1つ閉じ、ベルを開いて全部を既読にする。GET の回数を数える関数を返す */
+async function readAllAsFirstUser(page, context, baseURL) {
+    let gets = 0;
+    page.on('request', (request) => {
+        if (isApiGet(request)) {
+            gets += 1;
+        }
+    });
+    await signInAs(context, baseURL, 1);
+    await page.goto('/__test/viewer-page');
+    const { rows, bellButton, badge } = parts(page);
+    await expect(rows).toHaveCount(2);
+    const dismissed = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/dismiss'));
+    await rows.first().locator('[part~="close"]').click();
+    expect((await dismissed).status()).toBe(204);
+    const read = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`${API}/read`));
+    await bellButton.click();
+    expect((await read).status()).toBe(204);
+    await bellButton.click();
+    await expect(badge).toHaveCount(0);
+    await expect(rows).toHaveCount(1);
+    expect(gets).toBe(1);
+
+    return () => gets;
+}
+
+test('同じタブで利用者が替わり、違う印 viewer の要素が付くと、前の人の既読・閉じた印を捨てて読み直す。同じ印なら読まない', async ({ page, context, baseURL }) => {
+    const gets = await readAllAsFirstUser(page, context, baseURL);
+    const { rows, badge } = parts(page);
+    const first = await page.locator('foundation-announcement-bell').getAttribute('viewer');
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+
+    await remountWithViewer(page, first);
+    await expect(rows).toHaveCount(1);
+    await page.waitForTimeout(300);
+    expect(gets()).toBe(1);
+
+    await signInAs(context, baseURL, 2);
+    const second = await (await page.request.get('/__test/viewer-mark?as=2')).text();
+    expect(second).toMatch(/^[0-9a-f]{32}$/);
+    expect(second).not.toBe(first);
+    await remountWithViewer(page, second);
+    await expect(badge).toHaveText('3');
+    await expect(rows).toHaveCount(2);
+    expect(gets()).toBe(2);
+    await expectNoViolations(page);
+});
+
+test('付いている要素の印 viewer が変わっても（持続するレイアウト）、前の人の状態を捨てて読み直す', async ({ page, context, baseURL }) => {
+    const gets = await readAllAsFirstUser(page, context, baseURL);
+    const { rows, badge } = parts(page);
+
+    await signInAs(context, baseURL, 2);
+    const second = await (await page.request.get('/__test/viewer-mark?as=2')).text();
+    await page.evaluate((mark) => {
+        document.querySelector('foundation-announcement-bell').setAttribute('viewer', mark);
+        document.querySelector('foundation-announcement-banner').setAttribute('viewer', mark);
+    }, second);
+    await expect(badge).toHaveText('3');
+    await expect(rows).toHaveCount(2);
+    expect(gets()).toBe(2);
+    await expectNoViolations(page);
+});

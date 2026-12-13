@@ -5,7 +5,8 @@
  *   PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8131 tests/Browser/app/server.php
  *
  * - どの応答にも厳しい CSP（インラインのスクリプト・<style>・nonce なし）を付ける
- * - 利用者はいつも作り物の id 1（運営の画面の Gate も id 1 だけを許す）
+ * - 利用者は作り物の id 1（運営の画面の Gate も id 1 だけを許す）。クッキー __test_user（暗号にしない生の値）で別の id にできる
+ *   （同じタブのログアウト・ログインの代わり。GET /__test/viewer-mark?as=N はその人の印 viewer を返す）
  * - 画面には <meta name="csrf-token"> を置かない（部品は XSRF-TOKEN のクッキーから送る）
  * - GET /__test/reset で表を作り直し、作り物のお知らせを3件入れる（試験の前ごとに呼ぶ）
  */
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Miraqceed\Foundation\Announcements\Announcement;
+use Miraqceed\Foundation\Announcements\Announcements;
 use Miraqceed\Foundation\FoundationServiceProvider;
 use Miraqceed\Foundation\Tests\Support\AnnouncementReader;
 use Orchestra\Testbench\Foundation\Application;
@@ -59,7 +61,8 @@ $app = BrowserTestApplication::create(
     options: ['extra' => ['providers' => [FoundationServiceProvider::class], 'dont-discover' => ['*']]],
 );
 
-Auth::viaRequest('browser', fn () => AnnouncementReader::withId(1));
+// EncryptCookies は要求の中のクッキーだけを書き換えるので、生の値は $_COOKIE から読む
+Auth::viaRequest('browser', fn () => AnnouncementReader::withId(max(1, (int) ($_COOKIE['__test_user'] ?? 1))));
 Gate::define('foundation.announcements.manage', fn ($user) => (int) $user->getAuthIdentifier() === 1);
 
 Route::get('/__test/reset', function () {
@@ -78,7 +81,8 @@ Route::get('/__test/reset', function () {
     return response('reset', 200, ['Content-Type' => 'text/plain']);
 });
 
-$page = fn (string $head) => Blade::render(<<<'BLADE'
+// $viewer を渡すと、ベルと帯に属性 viewer（利用者の印）を付ける
+$page = fn (string $head, ?string $viewer = null) => Blade::render(<<<'BLADE'
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -88,16 +92,25 @@ $page = fn (string $head) => Blade::render(<<<'BLADE'
 {!! $head !!}
 </head>
 <body>
-<header class="site"><a href="/__test/page">ホーム</a> <foundation-announcement-bell></foundation-announcement-bell></header>
+<header class="site"><a href="/__test/page">ホーム</a> <foundation-announcement-bell @if ($viewer !== null) viewer="{{ $viewer }}" @endif></foundation-announcement-bell></header>
 <main>
-<foundation-announcement-banner></foundation-announcement-banner>
+<foundation-announcement-banner @if ($viewer !== null) viewer="{{ $viewer }}" @endif></foundation-announcement-banner>
 <button type="button" id="after">帯の後のボタン</button>
 </main>
 </body>
 </html>
-BLADE, ['head' => $head]);
+BLADE, ['head' => $head, 'viewer' => $viewer]);
 
 Route::middleware('web')->get('/__test/page', fn () => $page(Blade::render('@foundationAnnouncements')));
+
+// ベルと帯に、今の利用者の印 viewer を付けた画面
+Route::middleware('web')->get('/__test/viewer-page', fn () => $page(Blade::render('@foundationAnnouncements'), app(Announcements::class)->viewer(Auth::user())));
+
+Route::get('/__test/viewer-mark', fn (Illuminate\Http\Request $request) => response(
+    app(Announcements::class)->viewer(AnnouncementReader::withId(max(1, (int) $request->query('as', '1')))),
+    200,
+    ['Content-Type' => 'text/plain'],
+));
 
 // スクリプトのタグを2つ（違う id）置いた画面。モジュールは2回評価されるが、タグの登録は1回だけ
 Route::middleware('web')->get('/__test/two-tags', function () use ($page) {
