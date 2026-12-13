@@ -1,0 +1,54 @@
+name: scheduled-failure-issue
+
+# main の定期の CI（tests・components の schedule）が落ちたときに、イシューで知らせる（#80）。
+# 呼ぶ側のジョブが `if: failure() && github.event_name == 'schedule'` と `permissions: { issues: write, actions: read }` を持つ。
+# 印は `scheduled-ci-failure` のラベル。開いたイシューがあればコメントを足し、なければ立てる。
+# GitHub の標準の通知は、定期の設定を最後に書き換えた人にしか届かないので、イシューにする。
+on:
+  workflow_call:
+
+jobs:
+  issue:
+    name: 定期の CI の失敗をイシューで知らせる
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # tests と components が同時に落ちても、順に動かして同じイシューに重ねる（グループはリポジトリで共通）
+    concurrency:
+      group: scheduled-ci-failure-issue
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: scheduled-ci-failure
+      WORKFLOW: ${{ github.workflow }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: イシューを立てるか、開いたイシューにコメントを足す
+        run: |
+          failed=$(gh run view "$RUN_ID" --json jobs \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | "- " + .name')
+
+          {
+            echo "定期の CI（\`${WORKFLOW}\`）が main で落ちました。"
+            echo
+            echo "- 実行：${RUN_URL}"
+            echo "- コミット：${SHA}"
+            echo "- 日時：$(date -u '+%Y-%m-%d %H:%M') UTC"
+            echo
+            echo "落ちた組："
+            echo
+            echo "${failed:-（読み取れませんでした。実行の画面を見てください）}"
+            echo
+            echo "composer.lock を持たず、CI は \`composer update\` で依存を入れるので、上流の新しい版が原因のことがあります（#77・#79・#80）。"
+          } > body.md
+
+          gh label create "$LABEL" --color d73a4a --description "main の定期の CI が落ちた" 2>/dev/null || true
+
+          number=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "main の定期の CI が落ちた" --label "$LABEL" --body-file body.md
+          fi
