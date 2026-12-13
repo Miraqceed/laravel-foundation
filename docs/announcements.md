@@ -2,7 +2,7 @@
 
 名前空間 `Miraqceed\Foundation\Announcements`。運営が書いたお知らせを、サービスの利用者全員に出す。重要なものは画面の上の帯で、ほかはヘッダーのベルの一覧で出す。利用者ごとに既読と、帯を閉じた印を持つ。運営が書く画面（Blade のページ）もパッケージが持つ。表・経路は有効にしたときだけ作る。
 
-画面の部品（`<foundation-announcement-bell>`・`<foundation-announcement-banner>`）は次の版で追加する。今の版で使えるのは、サーバー（表・見せる判定・利用者の API・運営の画面）だけ。
+画面の部品（`<foundation-announcement-bell>`・`<foundation-announcement-banner>`）は別の変更で追加し、サーバー（表・見せる判定・利用者の API・運営の画面）と同じ版で公開する。この説明書の部品の節も、そのときに書く。
 
 ## いつ使うか・使わないか
 
