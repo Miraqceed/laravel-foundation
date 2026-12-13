@@ -149,7 +149,7 @@ Fortify::authenticateUsing(new AuthenticateWithLoginLock(new LoginLock(new Norma
 - 運営から利用者全員への掲示（保守の予告・新しい機能の案内）を、お知らせの表・既読の列・運営の画面で自前で書かない。`foundation.announcements.enabled` を真にして `php artisan migrate` し、`Miraqceed\Foundation\Announcements\Announcements` を使う。
 - 本文を HTML にしない（`v-html`・`{!! !!}` で出さない）。サーバーの `Announcements\Body::parse()` の部分の並びを、文字として描く。リンクは `https:` とこのサイトの道だけ。
 @verbatim
-- 利用者の画面は、ベル・帯を自前で作らず、`<head>` に `@foundationAnnouncements`（Filament の render hook では `Announcements::scripts()`）を1回置き、`<foundation-announcement-bell>`・`<foundation-announcement-banner>` を貼る。Vue では `isCustomElement` で `foundation-` の要素を除外する。Inertia などログアウトで文書を読み直さない画面では、ログアウトのときに `document` へ `foundation-announcements:reset` の出来事を出す（前の人の既読・閉じた印を捨てる）。色は CSS の変数で渡す。
+- 利用者の画面は、ベル・帯を自前で作らず、`<head>` に `@foundationAnnouncements`（Filament の render hook では `Announcements::scripts()`）を1回置き、`<foundation-announcement-bell>`・`<foundation-announcement-banner>` を貼る。Vue では `isCustomElement` で `foundation-` の要素を除外する。Inertia などログアウトで文書を読み直さない画面では、ベルと帯に属性 `viewer` で利用者の印を付ける（共有の props の最上位に `app(Announcements::class)->viewer($request->user())` を置き、ログインしていなくても文字列 `''` を渡す。`null`・`undefined` では Vue が属性を外し、比べなくなる）。印が変わると部品が前の人の既読・閉じた印を捨てるので、ログアウトの出来事を自前で判定しない（印を付けられない画面では、ログアウトのときに `document` へ `foundation-announcements:reset` を出す）。色は CSS の変数で渡す。
 @endverbatim
 - 運営の画面の Gate `foundation.announcements.manage` をアプリが定める（定めなければ誰も開けない）。入口の守り（運営のガード・二段階認証）は `foundation.announcements.admin.middleware` に並べる。監査の記録は出来事 `AnnouncementSaved`・`AnnouncementDeleted` を聞いて書く。
 - `model:prune` を schedule に追加し、`--model` で `Miraqceed\Foundation\Announcements\Announcement` と `AnnouncementRead` を指す。台帳を使わないアプリは、利用者を消すときに `forgetReader($user)` を呼ぶ。
