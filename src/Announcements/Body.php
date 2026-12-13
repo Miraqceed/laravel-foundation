@@ -95,7 +95,7 @@ final class Body
 
             if ($match['bare'][0] === null) {
                 $url = $match['url'][0];
-                if (self::allowed($url)) {
+                if (self::allowedUrl($url)) {
                     $parts[] = self::link($match['text'][0], $url, $appHost);
                     $markdownLinks++;
                 } else {
@@ -109,7 +109,7 @@ final class Body
             $url = self::trimTrailing($whole);
             // `](https://…` は閉じない・許さない URL の `[文字](…)` の残り。文の中の URL として拾い上げない
             $afterBracket = $start >= 2 && substr($line, $start - 2, 2) === '](';
-            $parts[] = ! $afterBracket && self::allowed($url)
+            $parts[] = ! $afterBracket && self::allowedUrl($url)
                 ? self::link($url, $url, $appHost)
                 : ['t' => 'text', 'v' => $url];
             $offset = $start + strlen($url);
@@ -140,8 +140,11 @@ final class Body
         return $url;
     }
 
-    /** 許す URL：https: の絶対 URL（ホストあり・利用者名なし）と、`/` で始まり `//` で始まらない道 */
-    private static function allowed(string $url): bool
+    /**
+     * 許す URL：https: の絶対 URL（ホストあり・利用者名なし）と、`/` で始まり `//` で始まらない道。
+     * 本文のリンクと、運営の画面の戻る帯の back_url（Announcements::adminBackLink()）が使う1か所
+     */
+    public static function allowedUrl(string $url): bool
     {
         // 制御文字・空白・逆斜線（ブラウザは `/\host` を `//host` と読む）
         if ($url === '' || preg_match('/[\x00-\x20\x7F\\\\]/', $url) === 1) {

@@ -54,6 +54,8 @@ return [
         'delete_confirm' => 'Delete ":title"? Read marks are deleted too. This cannot be undone.',
         'delete_button' => 'Delete',
         'back' => 'Back to the list',
+        'back_to_app' => 'Back to admin',
+        'app_nav' => 'Admin',
         'preview_note' => 'Not saved yet. This is how users will see it.',
         'preview_banner' => 'Banner',
         'preview_item' => 'Item in the bell list',

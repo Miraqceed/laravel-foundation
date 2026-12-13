@@ -34,6 +34,9 @@
     'admin' => [
         'path' => 'foundation/announcements-admin',         // 運営の画面の経路の頭
         'middleware' => ['web', 'auth'],                    // 運営の画面の入口の守り（下の「運営の画面の守り」）
+        'back_route' => null,                               // 運営の画面の上の帯から戻るアプリの管理画面のルート名（下の「管理画面へ戻る帯」）
+        'back_url' => null,                                 // 同じく URL（https:// で始まる URL か / で始まる道）。back_route が優先
+        'back_label' => null,                               // 帯の文字（null なら「管理画面へ戻る」）
     ],
     'timezone' => null,                                     // 運営が入力する日時と、利用者に出す日付の時間帯（null なら app.timezone）
     'keep_days' => 365,                                     // 終了してから消すまでの日数（null なら消さない）
@@ -323,6 +326,27 @@ Custom Elements・Shadow DOM・ES2020 のモジュールが使える今のブラ
 - 公開から下書きへ戻すと、すぐに見えなくなる
 - 見た目を替えるときは `php artisan vendor:publish --tag=foundation-announcement-views` で Blade をコピーする（`resources/views/vendor/foundation/announcements`）
 - 保存・今すぐ終える・削除のたびに出来事を出す：`Events\AnnouncementSaved`（`announcement`・`actor`・`action` は `created`・`updated`・`ended`）、`Events\AnnouncementDeleted`（`publicId`・`actor`）。パッケージは書いた人を表に持たないので、監査の記録はアプリが出来事を聞いて書く
+
+### 管理画面へ戻る帯
+
+運営の画面（一覧・作成・編集・削除）の一番上に白い帯を出し、左に「‹ 管理画面へ戻る」のリンクを置ける。アプリの管理画面（Filament のパネルなど）のメニューから開いたときの戻り口で、画面の中の「一覧へ戻る」とは別。`back_route` と `back_url` がどちらも null（既定）なら帯を出さない。JavaScript とインラインの style は使わない。
+
+```php
+// config/foundation.php
+'admin' => [
+    // ...
+    'back_route' => 'filament.admin.pages.dashboard',   // Filament のパネル（id が admin）のダッシュボード
+    // または 'back_url' => '/admin',
+    'back_label' => null,                               // 文字を替えるとき（例 '運営の画面へ戻る'）
+],
+```
+
+- `back_route` はルート名で、画面を描くときに `route()` で解く（設定のファイルに関数を書かないので `config:cache` できる）。引数の要らない経路だけ。あれば `back_url` は見ない
+- `back_url` は、本文のリンクと同じ規則（上の「本文の書き方と許す URL」）を通るものだけ：`https:` の絶対 URL か、`/` で始まり `//` で始まらない道。`http:`・`javascript:`・相対の道などは使わない
+- 不正な値（規則を通らない URL・ない経路・引数が要る経路・文字列でない値）なら、帯を出さずに `foundation.announcements.admin.back_url`（または `back_route`）の warning のログを残す。ログには鍵の名前と理由だけを書き、値は書かない。運営の画面は今までどおり使える。`back_route` が不正なときは `back_url` に替えない
+- 文字は `back_label`。null か空なら翻訳 `foundation::announcements.admin.back_to_app`（ja「管理画面へ戻る」・en「Back to admin」）で、`lang/vendor` でも替えられる。帯の `<nav>` の名前（読み上げ）は `admin.app_nav`（ja「管理画面」）
+- リンクの高さは 44px。帯の中の左端は本文と揃う
+- Blade をコピーしたアプリ（`foundation-announcement-views`）は、コピーした `layout.blade.php` に帯がないので出ない。パッケージの `layout.blade.php` の帯の部分を写すか、`app(\Miraqceed\Foundation\Announcements\Announcements::class)->adminBackLink()`（`['url' => …, 'label' => …]` か null）で描く
 
 ### 運営の画面の守り
 

@@ -7,7 +7,9 @@ use Carbon\CarbonInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Routing\Exceptions\UrlGenerationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\HtmlString;
@@ -155,6 +157,63 @@ class Announcements
         $reader = Reader::of($user);
 
         return substr(hash_hmac('sha256', $reader->type."\n".$reader->id, hash_hkdf('sha256', $secret, 32, self::VIEWER_PURPOSE)), 0, 32);
+    }
+
+    /**
+     * 運営の画面の一番上の、アプリの管理画面へ戻る帯のリンク（docs/announcements.md の「運営の画面」）。帯を出さないなら null。
+     *
+     * - back_route（ルート名。引数の要らない経路）があればそれを解き、back_url は見ない
+     * - back_url は Body::allowedUrl() を通るもの（https: の URL か、/ で始まり // で始まらない道）だけ
+     * - 不正な値なら帯を出さず、鍵の名前と理由だけを warning のログに残す（値は書かない）。運営の画面は今までどおり使える
+     * - 文字は back_label。空なら翻訳 foundation::announcements.admin.back_to_app
+     *
+     * @return array{url: string, label: string}|null
+     */
+    public function adminBackLink(): ?array
+    {
+        $route = config('foundation.announcements.admin.back_route');
+        $url = config('foundation.announcements.admin.back_url');
+
+        if ($route !== null && $route !== '') {
+            $target = $this->backRouteUrl($route);
+        } elseif ($url !== null && $url !== '') {
+            $target = is_string($url) && Body::allowedUrl($url)
+                ? $url
+                : $this->rejectBack('back_url', 'https:// で始まる URL か、/ で始まり // で始まらない道ではありません');
+        } else {
+            return null;
+        }
+
+        if ($target === null) {
+            return null;
+        }
+
+        $label = config('foundation.announcements.admin.back_label');
+
+        return [
+            'url' => $target,
+            'label' => is_string($label) && $label !== '' ? $label : (string) __('foundation::announcements.admin.back_to_app'),
+        ];
+    }
+
+    private function backRouteUrl(mixed $route): ?string
+    {
+        if (! is_string($route) || ! Route::has($route)) {
+            return $this->rejectBack('back_route', '名前の経路がありません');
+        }
+
+        try {
+            return route($route);
+        } catch (UrlGenerationException) {
+            return $this->rejectBack('back_route', '経路に引数が要ります');
+        }
+    }
+
+    private function rejectBack(string $key, string $reason): null
+    {
+        Log::warning("foundation.announcements.admin.{$key}: 設定の値が使えないため、運営の画面の戻る帯を出しません", ['reason' => $reason]);
+
+        return null;
     }
 
     /**

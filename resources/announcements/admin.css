@@ -1,6 +1,10 @@
 /* お知らせの運営の画面の CSS（パッケージの経路から返す。インラインの style を使わない） */
 .fa-admin { margin: 0; background: #f6f8fa; color: #1f2328; font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.6; }
 .fa-main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+/* アプリの管理画面へ戻る帯。中の左端を本文（.fa-main）と揃え、リンクは触れる大きさ 44px。上下の余白はフォーカスの枠（3px + 2px）が画面の端で切れないため */
+.fa-topbar { background: #fff; border-bottom: 1px solid #d0d7de; }
+.fa-topbar-inner { max-width: 64rem; margin: 0 auto; padding: .375rem 1rem; }
+.fa-admin a.fa-back { display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; color: #2457c5; font-weight: 600; }
 .fa-admin h1 { font-size: 1.5rem; margin: 0 0 1rem; }
 .fa-admin h2 { font-size: 1.2rem; margin: 0 0 .5rem; }
 .fa-admin h3 { font-size: 1rem; margin: 1rem 0 .5rem; }
