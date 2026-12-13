@@ -30,6 +30,7 @@ use Miraqceed\Foundation\Ai\AiGuard;
 use Miraqceed\Foundation\Ai\AiRecorder;
 use Miraqceed\Foundation\Ai\AiStore;
 use Miraqceed\Foundation\Announcements\Announcements;
+use Miraqceed\Foundation\Announcements\Routes as AnnouncementRoutes;
 use Miraqceed\Foundation\Attempts\Attempts;
 use Miraqceed\Foundation\Commands\CachePruneCommand;
 use Miraqceed\Foundation\Commands\DataFilesCommand;
@@ -340,9 +341,12 @@ class FoundationServiceProvider extends ServiceProvider
             $this->loadMigrationsFrom(__DIR__.'/../database/notice-migrations');
         }
 
-        // お知らせの表も、有効なときだけ読み込む（導入しただけでは作らない）
+        // お知らせの表と経路も、有効なときだけ（導入しただけでは作らない）。route:cache の後は経路をキャッシュから読む
         if (config('foundation.announcements.enabled')) {
             $this->loadMigrationsFrom(__DIR__.'/../database/announcement-migrations');
+            if (! $this->app->routesAreCached()) {
+                AnnouncementRoutes::register();
+            }
         }
 
         if (config('foundation.monitoring.enabled')) {
