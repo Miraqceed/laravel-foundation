@@ -14,6 +14,7 @@
     --_important-line: var(--foundation-announcement-important-line, var(--_accent));
     --_radius: var(--foundation-announcement-radius, 8px);
     --_z: var(--foundation-announcement-z, 40);
+    --_banner-line-width: var(--foundation-announcement-banner-line-width, 4px);
     color: var(--_ink);
 }
 
@@ -189,6 +190,68 @@ a {
 .empty {
     margin: 8px 0;
     color: var(--_ink-soft);
+}
+
+/* 重要な帯 */
+:host(foundation-announcement-banner) {
+    display: block;
+}
+
+.banner {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.row {
+    padding: 8px 8px 8px 12px;
+    border-inline-start: var(--_banner-line-width) solid var(--_important-line);
+    border-radius: 4px;
+    background: var(--_important-surface);
+    color: var(--_important-ink);
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+}
+
+.head .title {
+    flex: 1 1 auto;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.more,
+.close {
+    flex: none;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.more {
+    text-decoration: underline;
+}
+
+.close {
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.row .body {
+    padding: 4px 0 4px;
+}
+
+.row .body[hidden] {
+    display: none;
 }
 
 /* 狭い画面では一覧の枠を画面の幅にする */

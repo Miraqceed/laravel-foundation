@@ -437,6 +437,91 @@ export class AnnouncementBell extends AnnouncementElement {
     }
 }
 
+/** 閉じた帯の後の要素へ焦点を移す（文書の順で、帯より後にある焦点を受けられる最初の要素） */
+function focusAfter(host) {
+    const doc = host.ownerDocument;
+    const candidates = doc.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    for (const candidate of candidates) {
+        // 4 = Node.DOCUMENT_POSITION_FOLLOWING
+        if (candidate !== host && !host.contains(candidate) && (host.compareDocumentPosition(candidate) & 4)) {
+            candidate.focus();
+            if (doc.activeElement === candidate) {
+                return;
+            }
+        }
+    }
+}
+
+/**
+ * <foundation-announcement-banner>：重要で、まだ閉じていないお知らせを1件1行で並べる。
+ * 行ごとに「重要」の札・題名・「詳しく」（本文を行の中で開閉する）・×（閉じる。サーバーに印を書く）
+ */
+export class AnnouncementBanner extends AnnouncementElement {
+    _expanded = new Set();
+
+    render() {
+        if (!this._ready) {
+            return;
+        }
+        this.shadowRoot.querySelector('section')?.remove();
+        const labels = this._labels();
+        const items = (this._store.state()?.items ?? []).filter((i) => i.important && !i.dismissed);
+        if (items.length === 0) {
+            return;
+        }
+        // role="alert" にしない（画面の移動のたびに読み上げを割り込ませない）
+        const section = el('section', { part: 'banner', class: 'banner', 'aria-label': labels.banner || labels.important || null });
+        items.forEach((item, index) => {
+            const tag = el('span', { class: 'tag' });
+            tag.textContent = labels.important ?? '';
+            const title = el('span', { class: 'title' });
+            title.textContent = item.title;
+            const head = el('div', { class: 'head' }, tag, title);
+            const row = el('div', { part: 'banner-item', class: 'row' }, head);
+
+            if (item.body.length > 0) {
+                const bodyId = `banner-body-${index}`;
+                const open = this._expanded.has(item.id);
+                const more = el('button', { type: 'button', class: 'more', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': bodyId });
+                more.textContent = labels.more ?? '';
+                const body = el('div', { id: bodyId, class: 'body', hidden: !open }, renderBody(item.body, labels));
+                more.addEventListener('click', () => {
+                    const next = !this._expanded.has(item.id);
+                    if (next) {
+                        this._expanded.add(item.id);
+                    } else {
+                        this._expanded.delete(item.id);
+                    }
+                    more.setAttribute('aria-expanded', next ? 'true' : 'false');
+                    body.hidden = !next;
+                });
+                head.append(more);
+                row.append(body);
+            }
+
+            const close = el('button', { type: 'button', part: 'close', class: 'close', 'aria-label': format(labels.close ?? ':title', { title: item.title }) });
+            const mark = el('span', { 'aria-hidden': 'true' });
+            mark.textContent = '×';
+            close.append(mark);
+            close.addEventListener('click', () => this._dismiss(item.id, index));
+            head.append(close);
+            section.append(row);
+        });
+        this.shadowRoot.append(section);
+    }
+
+    /** 閉じる：印を書き、次の行の ×、なければ帯の後の要素へ焦点を移す */
+    _dismiss(id, index) {
+        this._store.dismiss(id);
+        const next = this.shadowRoot.querySelectorAll('[part~="banner-item"]')[index]?.querySelector('[part~="close"]');
+        if (next) {
+            next.focus();
+        } else {
+            focusAfter(this);
+        }
+    }
+}
+
 /** 2つのタグを登録する。既に登録されていれば何もしない（違う版のスクリプトが2つ読まれても例外にしない） */
 export function define() {
     const registry = globalThis.customElements;
@@ -445,6 +530,9 @@ export function define() {
     }
     if (!registry.get('foundation-announcement-bell')) {
         registry.define('foundation-announcement-bell', AnnouncementBell);
+    }
+    if (!registry.get('foundation-announcement-banner')) {
+        registry.define('foundation-announcement-banner', AnnouncementBanner);
     }
 }
 
