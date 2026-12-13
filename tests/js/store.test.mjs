@@ -275,3 +275,35 @@ test('status()：読み込む前・読み込み中・読めた・失敗', async 
     await q;
     assert.equal(store.status(), 'ready');
 });
+
+test('状態がないとき（reset の後）は、部品が付いていればタブに戻ったときに読む。401 の後の60秒の内は読まない', async () => {
+    let status = 200;
+    const fetch = fakeFetch(() => (status === 200 ? json(summary([item()])) : json({ message: 'Unauthenticated.' }, status)));
+    const now = clock();
+    const store = createStore({ endpoint: ENDPOINT, fetch, now });
+    store.subscribe(() => {});
+    await store.load();
+    assert.equal(fetch.gets().length, 1);
+
+    store.reset();
+    status = 401;
+    setVisibility('hidden');
+    setVisibility('visible');
+    await settle();
+    assert.equal(fetch.gets().length, 2, 'reset の後は、タブに戻ったら読む');
+    assert.equal(store.status(), 'failed');
+
+    now.advance(30_000);
+    setVisibility('hidden');
+    setVisibility('visible');
+    await settle();
+    assert.equal(fetch.gets().length, 2, '401 の後の60秒の内は読まない');
+
+    now.advance(31_000);
+    status = 200;
+    setVisibility('hidden');
+    setVisibility('visible');
+    await settle();
+    assert.equal(fetch.gets().length, 3, '60秒を過ぎ、状態がなければ読む');
+    assert.equal(store.status(), 'ready');
+});

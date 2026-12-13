@@ -101,7 +101,17 @@ export function createStore({ endpoint = null, fetch: fetchImpl = globalThis.fet
     };
 
     const onVisibility = () => {
-        if (doc.visibilityState === 'visible' && attemptedAt !== null && now() - attemptedAt > STALE_MS) {
+        if (doc.visibilityState !== 'visible') {
+            return;
+        }
+        if (data === null) {
+            // 状態がない（reset() の後・読めなかった後）：部品が付いていれば読む。失敗の後の60秒の内は load() が読まない
+            if (listeners.size > 0) {
+                load();
+            }
+            return;
+        }
+        if (attemptedAt !== null && now() - attemptedAt > STALE_MS) {
             load({ force: true });
         }
     };
@@ -227,8 +237,8 @@ export function setSharedStore(store) {
 
 /**
  * 部品が分け合う状態を捨てる。同じタブで利用者が入れ替わるとき（Inertia の画面のログアウト）にアプリが呼ぶ。
- * document に foundation-announcements:reset を出しても同じ。今ある部品は数なしで描き直し、次に付いた部品か、
- * ベルを開いたときに読み直す（その場では読まない：ログアウトの要求の前なら前の人の答え、後なら 401 が返るため）
+ * document に foundation-announcements:reset を出しても同じ。今ある部品は数なしで描き直し、次に付いた部品・ベルを開いたとき・
+ * 開いている一覧・タブに戻ったときに読み直す（捨てたその場では読まない：ログアウトの要求の前なら前の人の答え、後なら 401 が返るため）
  */
 export function reset() {
     shared?.reset?.();
@@ -487,6 +497,10 @@ export class AnnouncementBell extends AnnouncementElement {
         if (items.length === 0) {
             // 答えがない間は、読み込み中か読めなかったかを出す（空の枠にしない）
             const status = this._store.status?.() ?? 'ready';
+            if (status === 'idle') {
+                // まだ読んでいない（開いたまま reset() された）：読み込みを始める。描画の途中では始めない
+                queueMicrotask(() => this._store.load());
+            }
             const text = state !== null || status === 'ready' ? labels.empty : (status === 'failed' ? labels.failed : labels.loading);
             const empty = el('p', { class: 'empty' });
             empty.textContent = text ?? '';

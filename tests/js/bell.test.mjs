@@ -231,6 +231,19 @@ test('document の foundation-announcements:reset の出来事でも状態を捨
     assert.equal($$(bell, '[part~="item"]').length, 1);
 });
 
+test('ベルを開いたまま reset() すると、読み込みを始め、届いたら一覧を出す（「読み込んでいます」のまま残らない）', async () => {
+    useItems([item({ id: 'A', read: true })]);
+    const bell = await mountBell();
+    $(bell, 'button').click();
+    await settle();
+    assert.equal(fetch.gets().length, 1);
+    reset();
+    await settle();
+    assert.equal(fetch.gets().length, 2);
+    assert.equal($$(bell, '[part~="item"]').length, 1);
+    assert.doesNotMatch($(bell, '[part~="panel"]').textContent, /読み込んでいます/);
+});
+
 test('Esc で閉じ、焦点がボタンに戻る', async () => {
     const bell = await mountBell();
     $(bell, 'button').click();
