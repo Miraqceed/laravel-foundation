@@ -96,7 +96,8 @@ class FortifyTwoFactorProviderTest extends TestCase
      * 元の作りは、キャッシュを get してから確かめ、put する。2つの要求がどちらも get で何もないと読むと、同じコードが2回通る。
      * 1つ目が印を読んだ所（キャッシュの get が空だった所）で、2つ目を最後まで走らせる。
      * 同時の要求を起こせたうえで両方は通らなかったときだけ飛ばす（穴が塞がった。説明書を見直す合図）。
-     * 待つ鍵が来なければ、同時の要求を起こせていないので落とす（鍵の形が変わったことを、穴が塞がったと取り違えない）
+     * 待つ鍵が来なければ、同時の要求を起こせていないので落とす（鍵の形が変わったことを、穴が塞がったと取り違えない）。
+     * get をしない作り（原子的）に変わって穴が塞がったときも、ここで落ちる。そのときは説明書を見直して試しを改める
      */
     public function test_fortify_own_provider_lets_the_same_code_through_twice_when_requests_race(): void
     {
@@ -121,7 +122,7 @@ class FortifyTwoFactorProviderTest extends TestCase
 
         $first = $own->verify($secret, $code);
 
-        $this->assertTrue($raced, '元の作りが印を読む鍵が、知っている形でない。Fortify の verify を読んで、待つ鍵を足す（読んだ鍵：'.json_encode($missed).'）');
+        $this->assertTrue($raced, '元の作りが、知っている鍵で印を読まなかった。Fortify の verify を読む。鍵の形が変わったなら待つ鍵を足し、get をしない作り（原子的）に変わったなら穴は塞がったので、説明書（docs/two-factor.md）を見直して試しを改める（読んだ鍵：'.json_encode($missed).'）');
         if (! ($first && $second)) {
             $this->markTestSkipped('Fortify の元の差し替えの穴が、この版では起きない（同時の要求で、1つ目='.var_export($first, true).'・2つ目='.var_export($second, true).'）');
         }
