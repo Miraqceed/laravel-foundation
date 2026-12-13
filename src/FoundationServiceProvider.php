@@ -284,6 +284,10 @@ class FoundationServiceProvider extends ServiceProvider
             ], 'foundation-notice-migrations');
 
             $this->publishes([
+                __DIR__.'/../database/announcement-migrations' => database_path('migrations'),
+            ], 'foundation-announcement-migrations');
+
+            $this->publishes([
                 __DIR__.'/../lang' => $this->app->langPath('vendor/foundation'),
             ], 'foundation-lang');
 
@@ -332,6 +336,11 @@ class FoundationServiceProvider extends ServiceProvider
         // 知らせの印の表も、有効なときだけ読み込む
         if (config('foundation.notices.enabled')) {
             $this->loadMigrationsFrom(__DIR__.'/../database/notice-migrations');
+        }
+
+        // お知らせの表も、有効なときだけ読み込む（導入しただけでは作らない）
+        if (config('foundation.announcements.enabled')) {
+            $this->loadMigrationsFrom(__DIR__.'/../database/announcement-migrations');
         }
 
         if (config('foundation.monitoring.enabled')) {
