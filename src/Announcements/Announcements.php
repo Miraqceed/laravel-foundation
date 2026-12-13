@@ -8,6 +8,9 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
+use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 
 /**
@@ -28,6 +31,8 @@ class Announcements
     /** パッケージの経路で返すファイルと、その Content-Type */
     public const ASSETS = [
         'admin.css' => 'text/css; charset=utf-8',
+        'announcements.js' => 'text/javascript; charset=utf-8',
+        'announcements.css' => 'text/css; charset=utf-8',
     ];
 
     /** @var array<string, string> ファイルの中身のハッシュ（1つのプロセスで1回だけ読む） */
@@ -124,6 +129,30 @@ class Announcements
             ->where('reader_type', $reader->type)
             ->where('reader_id', $reader->id)
             ->delete();
+    }
+
+    /**
+     * 画面の部品のスクリプトのタグ（@foundationAnnouncements と同じ）。<head> に1回置く。
+     * 部品は data-endpoint の API を呼び、data-css の CSS を Shadow DOM の中の <link> で読む。
+     * アプリの CSP の nonce（Vite::cspNonce()。パッケージの CSP の要求ではその nonce）があれば付ける。
+     * 無効なら（経路がなければ）何も出さない
+     */
+    public function scripts(): HtmlString
+    {
+        if (! config('foundation.announcements.enabled') || ! Route::has('foundation.announcements.asset')) {
+            return new HtmlString('');
+        }
+
+        $path = trim((string) config('foundation.announcements.path', 'foundation/announcements'), '/');
+        $attributes = 'type="module" src="'.e($this->assetUrl('announcements.js')).'"'
+            .' data-foundation-announcements data-endpoint="'.e(url($path)).'"'
+            .' data-css="'.e($this->assetUrl('announcements.css')).'"';
+        $nonce = Vite::cspNonce();
+        if (is_string($nonce) && $nonce !== '') {
+            $attributes .= ' nonce="'.e($nonce).'"';
+        }
+
+        return new HtmlString('<script '.$attributes.'></script>');
     }
 
     /** パッケージのファイルの URL。中身のハッシュ（SHA-1 の先頭12字）を付ける */

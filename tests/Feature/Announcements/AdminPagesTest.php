@@ -63,10 +63,15 @@ class AdminPagesTest extends TestCase
         ];
     }
 
-    private function assertNoInlineCode(TestResponse $response): void
+    /** インラインに頼らない。プレビューだけは、部品の src 付きのモジュールと、実行されない JSON のデータを許す */
+    private function assertNoInlineCode(TestResponse $response, bool $components = false): void
     {
         $html = (string) $response->getContent();
-        $this->assertDoesNotMatchRegularExpression('/<script\b/i', $html, 'スクリプトがある');
+        $this->assertDoesNotMatchRegularExpression(
+            $components ? '/<script\b(?! type="module" src="[^"]+"| type="application\/json">)/i' : '/<script\b/i',
+            $html,
+            'スクリプトがある',
+        );
         $this->assertDoesNotMatchRegularExpression('/<style\b/i', $html, '<style> がある');
         $this->assertDoesNotMatchRegularExpression('/\sstyle\s*=/i', $html, 'style 属性がある');
         $this->assertDoesNotMatchRegularExpression('/\son[a-z]+\s*=/i', $html, 'on…= 属性がある');
@@ -284,7 +289,55 @@ class AdminPagesTest extends TestCase
         $response->assertSee('（別のタブで開きます）');
         // 入力した内容を、続けて保存できるフォームに戻す
         $response->assertSee('name="title" value="&lt;b&gt;題名&lt;/b&gt;"', escape: false);
-        $this->assertNoInlineCode($response);
+        $this->assertNoInlineCode($response, components: true);
+    }
+
+    public function test_the_preview_draws_with_the_components_from_json_data(): void
+    {
+        $response = $this->actingAs($this->allowAdmin())->post(self::ADMIN.'/preview', $this->form([
+            'title' => '題名</script><script>alert(1)</script>',
+            'body' => "<script>alert(1)</script>\n[詳しく](https://example.com/x)",
+        ]))->assertOk();
+        $html = (string) $response->getContent();
+
+        // 部品のスクリプトのタグはプレビューのときだけ
+        $response->assertSee(app(Announcements::class)->scripts()->toHtml(), escape: false);
+        $this->assertSame(1, substr_count($html, 'data-foundation-announcements'));
+        $response->assertSee('<foundation-announcement-banner preview>', escape: false);
+        $response->assertSee('<foundation-announcement-bell preview>', escape: false);
+
+        // JSON の中の </script> は \u003C/script\u003E になり、データの要素を閉じない
+        $this->assertSame(2, preg_match_all('/<script type="application\/json">(.*?)<\/script>/s', $html, $matches));
+        $this->assertStringNotContainsString('<', $matches[1][0]);
+        $this->assertStringContainsString('\u003C/script\u003E', $matches[1][0]);
+        $data = json_decode($matches[1][0], true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('題名</script><script>alert(1)</script>', $data['items'][0]['title']);
+        $this->assertTrue($data['items'][0]['important']);
+        $this->assertSame('2026年12月20日', $data['items'][0]['date']);
+        $this->assertSame([
+            ['t' => 'text', 'v' => '<script>alert(1)</script>'],
+            ['t' => 'br'],
+            ['t' => 'link', 'v' => '詳しく', 'href' => 'https://example.com/x', 'external' => true],
+        ], $data['items'][0]['body']);
+        $this->assertSame('重要', $data['labels']['important']);
+        $this->assertSame($matches[1][0], $matches[1][1]);
+    }
+
+    public function test_the_preview_of_a_normal_announcement_has_no_banner(): void
+    {
+        $response = $this->actingAs($this->allowAdmin())->post(self::ADMIN.'/preview', $this->form(['important' => '0']))->assertOk();
+
+        $response->assertDontSee('<foundation-announcement-banner', escape: false);
+        $response->assertSee('<foundation-announcement-bell preview>', escape: false);
+    }
+
+    public function test_pages_other_than_the_preview_load_no_script(): void
+    {
+        $admin = $this->allowAdmin();
+
+        foreach ([self::ADMIN, self::ADMIN.'/create'] as $page) {
+            $this->assertNoInlineCode($this->actingAs($admin)->get($page)->assertOk());
+        }
     }
 
     public function test_the_preview_also_works_from_the_edit_form(): void

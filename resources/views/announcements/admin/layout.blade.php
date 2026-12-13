@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex">
 <title>@yield('title') - {{ __('foundation::announcements.admin.title') }}</title>
 <link rel="stylesheet" href="{{ app(\Miraqceed\Foundation\Announcements\Announcements::class)->assetUrl('admin.css') }}">
+@yield('head')
 </head>
 <body class="fa-admin">
 <main class="fa-main">

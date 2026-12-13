@@ -33,6 +33,7 @@
 .fa-preview { background: #fff; border: 1px dashed #59636e; border-radius: 8px; padding: 1rem; margin-bottom: 1.5rem; }
 .fa-sample-banner { background: #eef3fc; color: #17357a; border-left: 4px solid #2457c5; padding: .5rem .75rem; display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
 .fa-sample-head { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: 0; }
+foundation-announcement-banner, foundation-announcement-bell { display: block; }
 .fa-sample-item { border: 1px solid #d0d7de; border-radius: 8px; padding: .5rem .75rem; }
 .fa-sample-body { white-space: normal; }
 .fa-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
