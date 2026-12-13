@@ -3,6 +3,7 @@
 namespace Miraqceed\Foundation\Announcements\Http;
 
 use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 use Miraqceed\Foundation\Announcements\Announcement;
@@ -61,6 +62,13 @@ final class AnnouncementRequest extends FormRequest
             foreach (Body::problems((string) $this->input('body', '')) as $key) {
                 $validator->errors()->add('body', (string) trans($key));
             }
+            // 形は正しくても、夏時間の切り替えで設定の時間帯にない時刻は保存できない
+            foreach (['starts_at', 'ends_at'] as $field) {
+                $value = $this->input($field);
+                if (is_string($value) && ! $validator->errors()->has($field) && self::tryToUtc($value) === null) {
+                    $validator->errors()->add($field, (string) trans('foundation::announcements.validation.missing_time'));
+                }
+            }
         }];
     }
 
@@ -84,14 +92,26 @@ final class AnnouncementRequest extends FormRequest
 
     public static function toUtc(string $local): string
     {
+        return self::tryToUtc($local) ?? throw new \InvalidArgumentException("日時の形が違います：{$local}");
+    }
+
+    /** 設定の時間帯の時刻として読めなければ null（形が違う・夏時間の切り替えでその時刻がない） */
+    public static function tryToUtc(string $local): ?string
+    {
         foreach (self::INPUT_FORMATS as $format) {
-            $time = CarbonImmutable::createFromFormat('!'.$format, $local, self::timezone());
+            try {
+                $time = CarbonImmutable::createFromFormat('!'.$format, $local, self::timezone());
+            } catch (InvalidFormatException) {
+                // Carbon 3 は形が合わないと例外を投げる。次の形を試す
+                continue;
+            }
+            // 存在しない時刻は前後へずれるので、書き戻して同じかで判別する
             if ($time !== null && $time->format($format) === $local) {
                 return $time->utc()->format('Y-m-d H:i:s');
             }
         }
 
-        throw new \InvalidArgumentException("日時の形が違います：{$local}");
+        return null;
     }
 
     /** UTC の時刻の文字を、入力欄の値（設定の時間帯の datetime-local）にする */

@@ -71,5 +71,6 @@ return [
         'ends_at' => 'Enter the end date and time.',
         'ends_after' => 'The end must be after the start.',
         'status' => 'Choose draft or publish.',
+        'missing_time' => 'This time does not exist in the configured time zone because of a daylight saving change. Choose another time.',
     ],
 ];

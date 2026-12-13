@@ -146,6 +146,36 @@ class AdminPagesTest extends TestCase
         $this->assertSame(0, Announcement::query()->count());
     }
 
+    public function test_an_input_with_seconds_is_accepted(): void
+    {
+        $this->actingAs($this->allowAdmin())->post(self::ADMIN, $this->form([
+            'starts_at' => '2026-12-20T22:00:00',
+            'ends_at' => '2026-12-21T02:00:30',
+        ]))->assertRedirect(route('foundation.announcements.admin.index'));
+
+        $announcement = Announcement::query()->sole();
+        $this->assertSame('2026-12-20 13:00:00', $announcement->starts_at);
+        $this->assertSame('2026-12-20 17:00:30', $announcement->ends_at);
+    }
+
+    public function test_a_time_that_does_not_exist_in_the_timezone_is_rejected_with_a_japanese_message(): void
+    {
+        // 夏時間の始まり：2027-03-14 の 2:00〜2:59 はニューヨークの時刻にない
+        config()->set('foundation.announcements.timezone', 'America/New_York');
+        $admin = $this->allowAdmin();
+
+        foreach ([
+            [['starts_at' => '2027-03-14T02:30', 'ends_at' => '2027-03-20T02:00'], 'starts_at'],
+            [['starts_at' => '2027-03-10T02:00', 'ends_at' => '2027-03-14T02:30:00'], 'ends_at'],
+        ] as [$overrides, $field]) {
+            $this->actingAs($admin)->from(self::ADMIN.'/create')->post(self::ADMIN, $this->form($overrides))
+                ->assertRedirect(self::ADMIN.'/create');
+            $errors = session('errors')?->get($field) ?? [];
+            $this->assertNotSame([], array_filter($errors, fn (string $error) => str_contains($error, '夏時間')), $field.': '.implode(' / ', $errors));
+        }
+        $this->assertSame(0, Announcement::query()->count());
+    }
+
     public function test_a_hundred_character_title_and_a_thousand_character_body_are_accepted(): void
     {
         $this->actingAs($this->allowAdmin())->post(self::ADMIN, $this->form(['title' => str_repeat('あ', 100), 'body' => str_repeat('い', 1000)]))
