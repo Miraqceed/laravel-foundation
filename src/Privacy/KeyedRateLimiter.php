@@ -9,7 +9,8 @@ use Illuminate\Cache\RateLimiter;
  *
  * Laravel の RateLimiter は鍵をハッシュにしないので、database のキャッシュでは鍵がそのまま cache の表に残る。
  * Laravel の throttle（ログインしていない人は sha1(ドメイン|IP)、名前の付いた制限は md5(名前.鍵)）・Fortify の
- * LoginRateLimiter（メールアドレス|IP をそのまま）・アプリの Limit::by($request->ip()) は、秘密がないので IP に戻せる。
+ * LoginRateLimiter（メールアドレス|IP をそのまま。Fortify 1.45 から、登録のある利用者は user:<id>|IP）・アプリの Limit::by($request->ip()) は、
+ * 秘密がないので IP に戻せる。
  * RateLimiter のどの口も cleanRateLimiterKey() を通るので、ここで HMAC にすれば、キャッシュの表にはどれも HMAC だけが入る。
  *
  * - RateLimiter は自分の中で cleanRateLimiterKey() を2回通すことがある（remaining()・clear()）。HMAC にした鍵はそのまま返す
