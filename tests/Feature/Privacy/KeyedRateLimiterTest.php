@@ -157,13 +157,23 @@ class KeyedRateLimiterTest extends TestCase
     #[DataProvider('loginEmails')]
     public function test_fortify_login_rate_limiter_still_limits_and_leaves_no_ip_or_email_in_the_keys(bool $registered): void
     {
-        if ($registered) {
-            DB::table('users')->insert(['email' => self::EMAIL, 'password' => 'not-a-real-hash']);
-        }
+        $userId = $registered
+            ? DB::table('users')->insertGetId(['email' => self::EMAIL, 'password' => 'not-a-real-hash'])
+            : null;
 
         // Fortify の EnsureLoginIsNotThrottled と同じく容器から引く（容器の RateLimiter が KeyedRateLimiter に差し替わっている）
         $limiter = app(LoginRateLimiter::class);
         $request = Request::create('/login', 'POST', ['email' => self::EMAIL], server: ['REMOTE_ADDR' => self::VISITOR_IP]);
+
+        // 2通りが、それぞれの形の生の鍵を通ることを確かめる。Fortify の resolveUser() は表・モデル・guard の誤りを
+        // 握りつぶして null を返すので、組み立てがずれると「登録のある」組が黙って「登録のない」組と同じ試しになる。
+        // throttleKeyFor() は 1.45 から。それより前の版（鍵はいつも「メールアドレス|IP」）では、この確かめだけを飛ばす
+        if (method_exists($limiter, 'throttleKeyFor')) {
+            $this->assertSame(
+                ($registered ? 'user:'.$userId : self::EMAIL).'|'.self::VISITOR_IP,
+                $limiter->throttleKeyFor($request),
+            );
+        }
 
         for ($i = 0; $i < 5; $i++) {
             $this->assertFalse($limiter->tooManyAttempts($request));
