@@ -279,10 +279,10 @@ Fortify::authenticateUsing(new AuthenticateWithLoginLock(new LoginLock(new Norma
 
 ### 共用サーバーで cron からキューを回す（`docs/queue.md`）
 
-- 常駐の worker がなければ、`database` のキュー用に `routes/console.php` で `\Miraqceed\Foundation\Queue\CronWorker::schedule(queues: ['mail', 'default'], maxTime: 20, timeout: 30)` を呼ぶ。`queue:work` の schedule を自前で書かない（ロック・`retry_after`・見張りと連動する）。メールは先のキュー、重い仕事は別の worker にする。worker と見張りは `schedule:pause` で停止しない。キューの停止は `queue:pause`（12.40 以降）か `down`。
-- `timeout + 10 <= retry_after` にする（ジョブの `$timeout` も。違反するとジョブが2回実行される）。pcntl がないと `--timeout` は無効なので、外部通信に短い timeout を付ける。
-- 本番で `QUEUE_CONNECTION=sync` にせず、`cache:clear` を実行しない（回数の制限・ロックの記録が消える）。毎分の処理に `withoutOverlapping()` を付ける。
-- `foundation:watch` はキューの溜まり（許す待ち `monitoring.queues`、既定10分）・新しく失敗したジョブ・DB の大きさ（`monitoring.database.capacity_bytes` を設定時）も知らせる。画面には `QueueCheck` を使う。
+- 常駐の worker がなければ、`database` のキュー用に `routes/console.php` で `\Miraqceed\Foundation\Queue\CronWorker::schedule(queues: ['mail', 'default'], maxTime: 20, timeout: 30)` を呼ぶ。`queue:work` の schedule を自前で書かない（ロック・`retry_after`・見張りと連動）。メールは先のキュー、重い仕事は別の worker にする。worker と見張りは `schedule:pause` で停止しない。キューの停止は `queue:pause`（12.40 以降）か `down`。
+- `timeout + 10 <= retry_after` にする（ジョブの `$timeout` も。違反すると2回実行）。pcntl がないと `--timeout` は無効なので、外部通信に短い timeout を付ける。
+- 本番で `QUEUE_CONNECTION=sync` にせず、`cache:clear` を実行しない（回数の制限・ログインのロックの記録が消える）。毎分の処理に `withoutOverlapping()` を付ける。
+- 有効なら `foundation:watch` はキューの溜まり（許す待ち `monitoring.queues`、既定10分）・新しく失敗したジョブ・DB の大きさ（`monitoring.database.capacity_bytes` 設定時）も知らせる。画面には `QueueCheck` を使う。
 - `foundation:deploy-check` の `queue_worker`・`queue_timeouts` を通す。
 
 ### AI の費用の上限と記録（`docs/ai.md`）
