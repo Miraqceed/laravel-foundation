@@ -269,8 +269,10 @@ class EmailChangesTest extends TestCase
         $result = $this->changes->undo($id, $undoToken);
 
         $this->assertTrue($result->undone());
-        $this->assertSame('attacker@example.test', $result->oldEmail);
-        $this->assertSame('alice@example.test', $result->newEmail);
+        $this->assertSame('attacker@example.test', $result->replacedEmail);
+        $this->assertSame('alice@example.test', $result->restoredEmail);
+        $this->assertNull($result->oldEmail);
+        $this->assertNull($result->newEmail);
         $alice = $this->alice->fresh();
         $this->assertSame('alice@example.test', $alice->email);
         $this->assertNotNull($alice->email_verified_at);
@@ -331,8 +333,8 @@ class EmailChangesTest extends TestCase
         $undone = $this->changes->undo($requested->id, $confirmed->undoToken);
 
         $this->assertSame(EmailChangeStatus::Undone, $undone->status);
-        $this->assertSame('carol.third@example.test', $undone->oldEmail);
-        $this->assertSame('carol@example.test', $undone->newEmail);
+        $this->assertSame('carol.third@example.test', $undone->replacedEmail);
+        $this->assertSame('carol@example.test', $undone->restoredEmail);
         $this->assertSame('carol@example.test', (string) $carol->fresh()->email);
     }
 

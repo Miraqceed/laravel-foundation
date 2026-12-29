@@ -94,17 +94,27 @@ class FortifyTwoFactorProviderTest extends TestCase
     /**
      * Fortify の元の差し替えの穴を、先に起こしておく（設計書 3.5 で「試しで確かめる」とした所）。
      * 元の作りは、キャッシュを get してから確かめ、put する。2つの要求がどちらも get で何もないと読むと、同じコードが2回通る。
-     * Fortify の版が上がって起きなくなったら飛ばす（説明書を見直す合図）
+     * 1つ目が印を読んだ所（キャッシュの get が空だった所）で、2つ目を最後まで走らせる。
+     * 同時の要求を起こせたうえで両方は通らなかったときだけ飛ばす（穴が塞がった。説明書を見直す合図）。
+     * 待つ鍵が来なければ、同時の要求を起こせていないので落とす（鍵の形が変わったことを、穴が塞がったと取り違えない）。
+     * get をしない作り（原子的）に変わって穴が塞がったときも、ここで落ちる。そのときは説明書を見直して試しを改める
      */
     public function test_fortify_own_provider_lets_the_same_code_through_twice_when_requests_race(): void
     {
         $own = new FortifyOwnProvider(new Google2FA, Cache::store());
         $secret = Totp::generateSecret();
         $code = Totp::codeAt($secret, now()->getTimestamp());
+        // 元の作りが印を読む鍵。1.44 まではコードの md5、1.45 から（laravel/fortify#722）は秘密の鍵の HMAC
+        $markKeys = [
+            'fortify.2fa_codes.'.md5($code),
+            'fortify.2fa_timestep.'.hash_hmac('sha256', $secret, (string) config('app.key')),
+        ];
         $second = null;
         $raced = false;
-        Event::listen(CacheMissed::class, function (CacheMissed $event) use ($own, $secret, $code, &$second, &$raced) {
-            if (! $raced && $event->key === 'fortify.2fa_codes.'.md5($code)) {
+        $missed = [];
+        Event::listen(CacheMissed::class, function (CacheMissed $event) use ($own, $secret, $code, $markKeys, &$second, &$raced, &$missed) {
+            $missed[] = $event->key;
+            if (! $raced && in_array($event->key, $markKeys, true)) {
                 $raced = true;
                 $second = $own->verify($secret, $code);
             }
@@ -112,8 +122,9 @@ class FortifyTwoFactorProviderTest extends TestCase
 
         $first = $own->verify($secret, $code);
 
-        if (! $raced || ! ($first && $second)) {
-            $this->markTestSkipped('Fortify の元の差し替えの穴が、この版では起きない（raced='.var_export($raced, true).'）');
+        $this->assertTrue($raced, '元の作りが、知っている鍵で印を読まなかった。Fortify の verify を読む。鍵の形が変わったなら待つ鍵を足し、get をしない作り（原子的）に変わったなら穴は塞がったので、説明書（docs/two-factor.md）を見直して試しを改める（読んだ鍵：'.json_encode($missed).'）');
+        if (! ($first && $second)) {
+            $this->markTestSkipped('Fortify の元の差し替えの穴が、この版では起きない（同時の要求で、1つ目='.var_export($first, true).'・2つ目='.var_export($second, true).'）');
         }
         $this->assertTrue($first && $second);
     }

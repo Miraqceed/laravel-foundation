@@ -4,11 +4,13 @@ namespace Miraqceed\Foundation\Tests\Feature\Privacy;
 
 use Illuminate\Cache\RateLimiter as CacheRateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Fortify\FortifyServiceProvider;
 use Laravel\Fortify\LoginRateLimiter;
 use Miraqceed\Foundation\Attempts\Attempts;
 use Miraqceed\Foundation\Attempts\Limit as AttemptLimit;
@@ -16,6 +18,7 @@ use Miraqceed\Foundation\Attempts\TooManyAttempts;
 use Miraqceed\Foundation\Privacy\KeyedRateLimiter;
 use Miraqceed\Foundation\Testing\RawIp;
 use Miraqceed\Foundation\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * foundation.privacy.keyed_rate_limiter：回数の制限の鍵が、キャッシュの表にすべて APP_KEY の HMAC で入る。数えは効き続ける
@@ -26,12 +29,22 @@ class KeyedRateLimiterTest extends TestCase
 
     private const EMAIL = 'alice@example.test';
 
+    /**
+     * Fortify は実際のアプリと同じく読み込む。1.45 から LoginRateLimiter は、FortifyServiceProvider が容器に結び付ける
+     * StatefulGuard で利用者を引いて鍵を作る（読み込まないと StatefulGuard を引けずに落ちる）
+     */
+    protected function getPackageProviders($app): array
+    {
+        return [...parent::getPackageProviders($app), FortifyServiceProvider::class];
+    }
+
     protected function defineEnvironment($app): void
     {
         parent::defineEnvironment($app);
 
         $app['config']->set('foundation.privacy.keyed_rate_limiter', true);
         $app['config']->set('cache.default', 'database');
+        $app['config']->set('auth.providers.users.model', User::class);
     }
 
     protected function defineRoutes($router): void
@@ -53,11 +66,19 @@ class KeyedRateLimiterTest extends TestCase
             $table->integer('expiration');
         });
         Cache::forgetDriver('database');
+
+        Schema::dropIfExists('users');
+        Schema::create('users', function ($table) {
+            $table->id();
+            $table->string('email')->unique();
+            $table->string('password');
+        });
     }
 
     protected function tearDown(): void
     {
         Schema::dropIfExists('cache');
+        Schema::dropIfExists('users');
 
         parent::tearDown();
     }
@@ -122,10 +143,37 @@ class KeyedRateLimiterTest extends TestCase
         $this->assertOnlyKeyedKeys([self::VISITOR_IP, md5('contact'.self::VISITOR_IP)]);
     }
 
-    public function test_fortify_login_rate_limiter_still_limits_and_leaves_no_ip_or_email_in_the_keys(): void
+    /** @return array<string, array{bool}> */
+    public static function loginEmails(): array
     {
-        $limiter = new LoginRateLimiter(app(CacheRateLimiter::class));
+        return [
+            // Fortify 1.45 から、鍵は「user:<id>|IP」（それより前は「メールアドレス|IP」）
+            '登録のあるメールアドレス' => [true],
+            // 鍵は「メールアドレス|IP」
+            '登録のないメールアドレス' => [false],
+        ];
+    }
+
+    #[DataProvider('loginEmails')]
+    public function test_fortify_login_rate_limiter_still_limits_and_leaves_no_ip_or_email_in_the_keys(bool $registered): void
+    {
+        $userId = $registered
+            ? DB::table('users')->insertGetId(['email' => self::EMAIL, 'password' => 'not-a-real-hash'])
+            : null;
+
+        // Fortify の EnsureLoginIsNotThrottled と同じく容器から引く（容器の RateLimiter が KeyedRateLimiter に差し替わっている）
+        $limiter = app(LoginRateLimiter::class);
         $request = Request::create('/login', 'POST', ['email' => self::EMAIL], server: ['REMOTE_ADDR' => self::VISITOR_IP]);
+
+        // 2通りが、それぞれの形の生の鍵を通ることを確かめる。Fortify の resolveUser() は表・モデル・guard の誤りを
+        // 握りつぶして null を返すので、組み立てがずれると「登録のある」組が黙って「登録のない」組と同じ試しになる。
+        // throttleKeyFor() は 1.45 から。それより前の版（鍵はいつも「メールアドレス|IP」）では、この確かめだけを飛ばす
+        if (method_exists($limiter, 'throttleKeyFor')) {
+            $this->assertSame(
+                ($registered ? 'user:'.$userId : self::EMAIL).'|'.self::VISITOR_IP,
+                $limiter->throttleKeyFor($request),
+            );
+        }
 
         for ($i = 0; $i < 5; $i++) {
             $this->assertFalse($limiter->tooManyAttempts($request));
@@ -134,7 +182,7 @@ class KeyedRateLimiterTest extends TestCase
         $this->assertTrue($limiter->tooManyAttempts($request));
         $this->assertGreaterThan(0, $limiter->availableIn($request));
 
-        // Fortify の鍵は「メールアドレス|IP」をそのまま使う
+        // Fortify の鍵は「メールアドレス|IP」か「user:<id>|IP」をそのまま使う
         $this->assertOnlyKeyedKeys([self::VISITOR_IP, self::EMAIL]);
 
         $limiter->clear($request);

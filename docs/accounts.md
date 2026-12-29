@@ -123,6 +123,8 @@ php artisan migrate
 Schedule::command('model:prune', ['--model' => [\Miraqceed\Foundation\Accounts\EmailChange::class]])->daily();
 ```
 
+`--model` を付けると、`model:prune` は `app/Models` を探さない。アプリの Prunable なモデルも消すなら、引数なしの `model:prune` を別に schedule に入れる（または `--model` に並べる）。
+
 ### 2. 頼む口
 
 ```php
@@ -143,12 +145,15 @@ Mail::to($requested->newEmail)->send(new ConfirmEmailChange(
 ```
 
 - 前のまだ確かめていない頼みは取り消す（頼みは1つだけ）
+- 今と同じアドレスなら頼まない（`request()` は比べない。下の Fortify の例のように、アプリが比べる）
 - `request()` は新しいアドレスを判定しない。形・`unique`・`NotHeldEmail` はアプリの検証で見る（確かめるときに、パッケージが比べ直す）
 - トークンは戻り値にだけある。ログ・flash・監査の記録に入れない
 
 ### 3. 確かめる口（新しいアドレスに届いたリンク）
 
 ```php
+use Miraqceed\Foundation\Accounts\EmailChangeStatus;
+
 // GET：表示だけ（メールのスキャナーが開いても動かない）。経路に auth を付ける
 Route::get('/email-change/{id}/{token}', fn ($id, $token) => view('email-change.confirm', compact('id', 'token')))
     ->middleware('auth')->name('email-change.confirm');
@@ -178,11 +183,16 @@ Route::post('/email-change/{id}/{token}', function (Request $request, string $id
 - **頼んだアカウントにログインしているときだけ切り替える**。ログインしていなければ、`auth` がログインの画面へ送り、ログインの後にリンクへ戻す。戻り先（`url.intended`）を自前で持つなら、だれのリンクかと一緒に持つ（別の人のログインの後に使わない）
 - 断りの理由は `EmailChangeStatus`。トークンが合わないとき（`invalid`）は理由を分けない。本人でない人（`not_requester`）には、切れた・使ったも見せない
 - 切り替えると、`email_verified_at`（`MustVerifyEmail` のモデル）を今にし、古いアドレスの再設定のトークンを消す。コミットの後に `Events\EmailChangeConfirmed` が出る（決済の顧客のアドレスなどは、アプリが聞き手で直す）
+- **戻すトークン（`undoToken`）は `confirm()` の戻り値にだけあり、出し直せない。** 古いアドレスへの知らせを送れないと、持ち主は戻すリンクを受け取れない。その場で送るなら、送れなかったことを記録して運営が気付けるようにする。キューで送るなら、メールのクラスに `ShouldBeEncrypted` を付ける（平文のトークンを jobs の表・Redis に残さない）
 
 ### 4. 戻す口（古いアドレスに届いたリンク）
 
 ```php
-// GET は表示だけ。ログインは求めない
+// GET：表示だけ（メールのスキャナーが開いても動かない）。ログインは求めない。メールのリンクはこの経路を指す
+Route::get('/email-change/{id}/undo/{token}', fn ($id, $token) => view('email-change.undo', compact('id', 'token')))
+    ->name('email-change.undo');
+
+// POST：戻す
 Route::post('/email-change/{id}/undo/{token}', function (Request $request, string $id, string $token) {
     $result = app(EmailChanges::class)->undo($id, $token);
 
@@ -198,8 +208,10 @@ Route::post('/email-change/{id}/undo/{token}', function (Request $request, strin
     return back()->withErrors(['email' => $result->status === EmailChangeStatus::Expired
         ? 'リンクの期限が切れています。運営に問い合わせてください'
         : 'このリンクは使えません']);
-})->middleware('throttle:10,1')->name('email-change.undo');
+})->middleware('throttle:10,1');
 ```
+
+- 戻したときの結果は `restoredEmail`（戻したアドレス＝持ち主の元のアドレス）と `replacedEmail`（外したアドレス）。`oldEmail`・`newEmail` は確かめたときだけで、戻したときは `null`（出来事 `EmailChangeUndone` と同じ名前）
 
 戻すと、パッケージは必ず次をする（1つのトランザクション）。
 
@@ -250,6 +262,9 @@ final class AppLockdown implements AccountLockdown
 'email' => ['required', 'email', new NotHeldEmail($request->user())],  // 変更（本人の押さえは数えない）
 ```
 
+- **押さえるのは、確かめた後で戻せる間の古いアドレスだけ。** 頼んでいる途中（まだ確かめていない）の新しいアドレスは押さえない。2つのアカウントが同じ新しいアドレスを頼めて、先に確かめた方が切り替わり、後の方は `confirm()` が `taken` で断る
+- 表が要る。`foundation.email_changes.enabled` を真にして表を作ってから足す（表が無いと、検証が `QueryException` で落ちる）
+- 変更の確かめでは、規則を足し忘れても `confirm()` が `held` で断る。登録は規則でしか守れない
 - 「同じアドレス」の比べは `EmailKey`（既定 `NormalizedEmailKey`：全角・半角・大文字・前後の空白をそろえる）。Gmail の点と `+` もそろえるアプリは、自分の `EmailKey` を `foundation.email_changes.email_key` に渡す
 - 文は1つ（`foundation::validation.email_held`）。押さえの理由を出さない
 
@@ -276,7 +291,10 @@ public function update(User $user, array $input): void
 
     if ($input['email'] !== $user->email) {
         $requested = app(EmailChanges::class)->request($user, $input['email']);
-        Mail::to($requested->newEmail)->send(new ConfirmEmailChange(route('email-change.confirm', [$requested->id, $requested->token])));
+        Mail::to($requested->newEmail)->send(new ConfirmEmailChange(
+            route('email-change.confirm', [$requested->id, $requested->token]),
+            $requested->expiresAt,
+        ));
     }
 
     $user->forceFill(['name' => $input['name']])->save();
@@ -315,6 +333,7 @@ public function update(User $user, array $input): void
 - 押さえは、登録・変更の検証に `NotHeldEmail` を足したときだけ効く。足していない口（招待・管理の画面）からは、古いアドレスで入れる（戻すときは `taken` で断る）
 - 外部の連携・API キーは、差し込み（`AccountLockdown`）を書かなければ消えない
 - 戻すリンクは古いアドレスに届く。古いアドレスのメールも盗まれていれば守れない
+- **逆に、古いアドレスを読める人は、戻せる間にアカウントを取れる。** 戻す口はログインを求めない（乗っ取られた持ち主はログインできないため）。本人がわざと変えた場合も同じで、辞めた会社のアドレス・打ち間違えて登録したアドレス・期限が切れて他人が取り直したドメインから変えると、そのメールを読める人が `undo_days` の間、戻して再設定で入れる。古いアドレスが確認済みかは見ない。この心配が大きいアプリは、`undo_days` を短くするか、確認済みでない古いアドレスには戻すリンクを送らない（`confirm()` の後、アプリが `email_verified_at` を見て決める。切り替える前の値は、頼む口で覚えておく）
 - 戻せるのは `undo_days` の間だけ。その後は運営が本人を確かめて直す
 
 ## 確認のリンク・アドレスのそろえ方・アカウントの引き取り

@@ -283,6 +283,35 @@ return [
         'keep_days' => 400,
     ],
 
+    // 運営から利用者へのお知らせ（Miraqceed\Foundation\Announcements。docs/announcements.md）
+    'announcements' => [
+        // 既定で無効。真のときだけ表のマイグレーションを読み込み、経路を登録する
+        // （vendor:publish --tag=foundation-announcement-migrations でもコピーできる）
+        'enabled' => false,
+        // 利用者の API と部品のファイルの経路の頭
+        'path' => 'foundation/announcements',
+        // 利用者の API の中間処理。アプリが自分のガード・同意の確認などを並べる
+        'middleware' => ['web', 'auth', 'throttle:120,1'],
+        // 運営の画面
+        'admin' => [
+            'path' => 'foundation/announcements-admin',
+            // アプリの入口の守りを並べる（例：入口の認証・運営のガード・二段階認証）。
+            // パッケージは最後に can:foundation.announcements.manage を必ず追加する（Gate はアプリが定める）
+            'middleware' => ['web', 'auth'],
+            // 運営の画面の一番上に出す、アプリの管理画面へ戻る帯の行き先。back_route と back_url がどちらも null なら帯を出さない。
+            // back_route はルート名（引数の要らない経路。例 'filament.admin.pages.dashboard'）で、あれば back_url より優先する。
+            // back_url は https:// で始まる URL か、/ で始まり // で始まらない道（例 '/admin'）。不正な値なら帯を出さず warning のログを残す
+            'back_route' => null,
+            'back_url' => null,
+            // 帯の文字（null なら翻訳 foundation::announcements.admin.back_to_app。既定「管理画面へ戻る」）
+            'back_label' => null,
+        ],
+        // 運営が入力する日時と、利用者に出す日付の時間帯（null なら app.timezone）
+        'timezone' => null,
+        // 終了してから消すまでの日数（null なら消さない）。消すのは model:prune（アプリが schedule に追加する）
+        'keep_days' => 365,
+    ],
+
     // 消す決まりの台帳（Miraqceed\Foundation\Retention）。書かなければ、試しの助け・deploy-check（skip）・Erasure は働かない
     'retention' => [
         // アプリの台帳のクラス（Miraqceed\Foundation\Retention\DataMap を実装する）。null なら台帳なし

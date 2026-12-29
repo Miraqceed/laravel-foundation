@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Model;
  * confirm()・undo() の結果。断ったときは status だけ。
  *
  * - 確かめた：oldEmail は前のアドレス（戻すリンクを送る先）、newEmail は切り替えたアドレス。undoToken・undoExpiresAt がある
- * - 戻した：oldEmail は戻す前のアドレス、newEmail は戻したアドレス
+ * - 戻した：restoredEmail は戻したアドレス（持ち主の元のアドレス）、replacedEmail は戻す前のアドレス（外したアドレス）。
+ *   oldEmail・newEmail は null（戻したときに「古い・新しい」がどちらを指すかで取り違えないよう、名前を分ける。
+ *   出来事 Events\EmailChangeUndone と同じ名前）
  */
 final class EmailChangeResult
 {
@@ -22,6 +24,10 @@ final class EmailChangeResult
         public readonly ?string $undoToken = null,
         /** 戻せる期限（アプリの時間帯）。確かめたときだけ */
         public readonly ?CarbonImmutable $undoExpiresAt = null,
+        /** 戻したアドレス（持ち主の元のアドレス）。戻したときだけ */
+        public readonly ?string $restoredEmail = null,
+        /** 戻す前のアドレス（外したアドレス）。戻したときだけ */
+        public readonly ?string $replacedEmail = null,
     ) {}
 
     public static function refused(EmailChangeStatus $status): self
@@ -36,7 +42,7 @@ final class EmailChangeResult
 
     public static function undoneFor(Model $account, string $replacedEmail, string $restoredEmail): self
     {
-        return new self(EmailChangeStatus::Undone, $account, $replacedEmail, $restoredEmail);
+        return new self(EmailChangeStatus::Undone, $account, restoredEmail: $restoredEmail, replacedEmail: $replacedEmail);
     }
 
     public function confirmed(): bool

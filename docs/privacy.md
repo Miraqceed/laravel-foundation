@@ -18,7 +18,7 @@
 - Laravel の `RateLimiter` は鍵をハッシュにしない。`database` のキャッシュでは、鍵がそのまま `cache` の表に残る
   - 数だけの `throttle:60,1` は、ログインしていない人の鍵が `sha1(ドメイン|IP)`
   - 名前の付いた制限（`throttle:login` など）は `md5(名前.鍵)`。`->by($request->ip())` と書けば、秘密のない md5
-  - Fortify の `LoginRateLimiter`（`fortify.limiters.login` を空にしたとき）は、`メールアドレス|IP` をそのまま鍵にする
+  - Fortify の `LoginRateLimiter`（`fortify.limiters.login` を空にしたとき）は、`メールアドレス|IP` をそのまま鍵にする（Fortify 1.45 から、登録のある利用者は `user:<id>|IP`）
   - IPv4 は 2^32 通りしかないので、秘密のないハッシュは総当たりで IP に戻る
 - 同じ回線の登録を数えるために、IP を秘密のない sha256 で列に残す。日をまたいで比べる値の鍵を `APP_KEY` にして、漏れたときに入れ替えると、数えが黙って切れる
 

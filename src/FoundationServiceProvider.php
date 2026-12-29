@@ -20,6 +20,7 @@ use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\Compilers\BladeCompiler;
 use Laravel\Ai\Events\ClassificationFailed;
 use Laravel\Ai\Events\Classified;
 use Laravel\Ai\Events\Classifying;
@@ -29,6 +30,8 @@ use Laravel\Ai\Events\StepFailed;
 use Miraqceed\Foundation\Ai\AiGuard;
 use Miraqceed\Foundation\Ai\AiRecorder;
 use Miraqceed\Foundation\Ai\AiStore;
+use Miraqceed\Foundation\Announcements\Announcements;
+use Miraqceed\Foundation\Announcements\Routes as AnnouncementRoutes;
 use Miraqceed\Foundation\Attempts\Attempts;
 use Miraqceed\Foundation\Commands\CachePruneCommand;
 use Miraqceed\Foundation\Commands\DataFilesCommand;
@@ -79,6 +82,7 @@ class FoundationServiceProvider extends ServiceProvider
         // 使い捨てのメールの一覧は、1つのプロセスで1回だけ読む（約9,000行を検証のたびに読まない）
         $this->app->singleton(DisposableEmailDomains::class);
         $this->app->singleton(TwoFactor::class);
+        $this->app->singleton(Announcements::class);
         $this->app->singleton(FailureReporter::class);
         // 外のデータのファイルの読む側の助け：解いた結果を、1つのプロセスで覚えて使い回す（種類は呼んだときに作る）
         $this->app->singleton(DataFiles::class);
@@ -284,6 +288,14 @@ class FoundationServiceProvider extends ServiceProvider
             ], 'foundation-notice-migrations');
 
             $this->publishes([
+                __DIR__.'/../database/announcement-migrations' => database_path('migrations'),
+            ], 'foundation-announcement-migrations');
+
+            $this->publishes([
+                __DIR__.'/../resources/views/announcements' => resource_path('views/vendor/foundation/announcements'),
+            ], 'foundation-announcement-views');
+
+            $this->publishes([
                 __DIR__.'/../lang' => $this->app->langPath('vendor/foundation'),
             ], 'foundation-lang');
 
@@ -332,6 +344,22 @@ class FoundationServiceProvider extends ServiceProvider
         // 知らせの印の表も、有効なときだけ読み込む
         if (config('foundation.notices.enabled')) {
             $this->loadMigrationsFrom(__DIR__.'/../database/notice-migrations');
+        }
+
+        // お知らせの部品のスクリプトのタグ。命令はいつも登録し、無効なら何も出さない（レイアウトに書いたままにできる）。
+        // コンパイラーが作られたときに登録する（起動の時点で作ると、後から決めたコンパイル先の設定が効かなくなる）
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade): void {
+            $blade->directive('foundationAnnouncements', fn () => '<?php echo app(\\'.Announcements::class.'::class)->scripts(); ?>');
+        });
+
+        // お知らせの表と経路も、有効なときだけ（導入しただけでは作らない）。route:cache の後は経路をキャッシュから読む
+        if (config('foundation.announcements.enabled')) {
+            $this->loadMigrationsFrom(__DIR__.'/../database/announcement-migrations');
+            // 運営の画面。アプリは resources/views/vendor/foundation で替えられる
+            $this->loadViewsFrom(__DIR__.'/../resources/views', 'foundation');
+            if (! $this->app->routesAreCached()) {
+                AnnouncementRoutes::register();
+            }
         }
 
         if (config('foundation.monitoring.enabled')) {

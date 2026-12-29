@@ -4,6 +4,8 @@ namespace Miraqceed\Foundation\Retention;
 
 use Miraqceed\Foundation\Accounts\EmailChange;
 use Miraqceed\Foundation\Ai\AiUsage;
+use Miraqceed\Foundation\Announcements\Announcement;
+use Miraqceed\Foundation\Announcements\AnnouncementRead;
 use Miraqceed\Foundation\Monitoring\Alerts\Alert;
 use Miraqceed\Foundation\Notices\Notice;
 use Miraqceed\Foundation\OneTimeCodes\OneTimeCode;
@@ -36,6 +38,19 @@ final class FoundationDataMap
         $emailChanges = $map->table('foundation_email_changes')->prunedBy(EmailChange::class)->forComponent('foundation.email_changes.enabled');
         foreach ($owners as $owner) {
             $emailChanges->erasedWith($owner, morph: 'account');
+        }
+
+        // お知らせは運営が書いた公開の文。終了から keep_days 日を過ぎたら消す（null なら残す）
+        $announcements = $map->table('foundation_announcements')->forComponent('foundation.announcements.enabled');
+        if (config('foundation.announcements.keep_days') === null) {
+            $announcements->kept('運営が書いた公開の文。個人の情報を持たない');
+        } else {
+            $announcements->prunedBy(Announcement::class);
+        }
+        // 人ごとの既読・閉じた印。お知らせのない行は model:prune で、持ち主を消したらその人の行をすぐに消す
+        $reads = $map->table('foundation_announcement_reads')->prunedBy(AnnouncementRead::class)->forComponent('foundation.announcements.enabled');
+        foreach ($owners as $owner) {
+            $reads->erasedWith($owner, morph: 'reader');
         }
     }
 }
