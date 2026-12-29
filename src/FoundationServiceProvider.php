@@ -371,7 +371,7 @@ class FoundationServiceProvider extends ServiceProvider
                     ->cron((string) config('foundation.monitoring.watch_cron', '0 * * * *'))
                     // 落ちたとき（kill・OOM）にロックが24時間残らないよう、期限は短くする（分）
                     ->withoutOverlapping(10);
-                // Laravel 13 の schedule:pause で見張りが黙ると、止まったことに誰も気付かない。止めない（12.x にはない）
+                // schedule:pause（Laravel 13）で見張りも停止すると、定期の処理の停止に気付けない。Laravel 12 にはこのメソッドがない
                 if (method_exists($event, 'evenWhenPaused')) {
                     $event->evenWhenPaused();
                 }

@@ -2,7 +2,9 @@
 
 ## 未公開
 
-- **Laravel 13 の `schedule:pause` の間も、見張りと cron の worker が動く**：自動で schedule に入る `foundation:watch` と、`CronWorker::schedule()` が登録する `queue:work` に、`evenWhenPaused()` を付ける（メソッドがある版だけ。Laravel 12 には `schedule:pause` も `evenWhenPaused()` もないので、12 では変わらない）。これまでは `schedule:pause` を1回流すだけで見張りが黙り、止まったことに誰も気付けなかった。止めた間も見張りは動くので、止めたほかの処理は、許す古さを過ぎると「止まっています」と知らせ、心拍も止まる。worker は常駐の worker と同じく `schedule:pause` では止まらない。キューを止めるのは `queue:pause`（Laravel 12.40 以降・13）か `down`。`docs/monitoring.md`・`docs/queue.md`
+- **Laravel 13 の `schedule:pause` の間も、見張りと cron の worker が停止しない**：自動で schedule に登録する `foundation:watch` と、`CronWorker::schedule()` が登録する `queue:work` に、`evenWhenPaused()` を付けた。これまでは `schedule:pause` を実行すると見張りも停止し、定期の処理の停止を知らせなかった。Laravel 12 には `schedule:pause` がないため、変わらない。`docs/monitoring.md`・`docs/queue.md`
+  - **`heartbeat_url` を使うアプリ**：これまでは心拍も見張りと一緒に停止したため、外の死活監視で `schedule:pause` に気付けた。今後は、`->watched()` を付けた処理が許す古さを過ぎるまで、心拍を送り続ける。`->watched()` のない処理だけが停止したときは、知らせず、心拍も送り続ける。停止に気付く必要がある処理には `->watched()` を付ける
+  - **`schedule:pause` でキューも停止していたアプリ**：今後は `queue:pause`（Laravel 12.40 以降・13）か `down` を使う
 
 ## 0.11.0
 

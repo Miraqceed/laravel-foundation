@@ -17,7 +17,6 @@ use LogicException;
  *   （timeout で殺された後、失敗の記録・解放までに時間が掛かる）
  * - 1つの遅い処理がほかの毎分の処理を遅らせないよう、裏で動かす
  * - 部品5の見張り（watched()）で、worker が回っているかを見る
- * - evenWhenPaused()（Laravel 13）：常駐の worker と同じく、schedule:pause では止めない。down では止まる
  */
 final class CronWorker
 {
@@ -66,8 +65,8 @@ final class CronWorker
             // 落ちたとき（kill・OOM）は、この分だけキューが止まる
             ->withoutOverlapping($lockMinutes)
             ->runInBackground();
-        // 常駐の worker と同じく、Laravel 13 の schedule:pause では止めない（12.x にはない）。
-        // キューを止めるのは queue:pause か down（docs/queue.md）
+        // 常駐の worker と同じく、schedule:pause（Laravel 13）では停止しない。キューを停止するときは queue:pause か down を使う。
+        // Laravel 12 にはこのメソッドがない
         if (method_exists($event, 'evenWhenPaused')) {
             $event->evenWhenPaused();
         }
