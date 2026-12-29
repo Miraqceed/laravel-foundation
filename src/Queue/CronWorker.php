@@ -64,8 +64,13 @@ final class CronWorker
             ->everyMinute()
             // 落ちたとき（kill・OOM）は、この分だけキューが止まる
             ->withoutOverlapping($lockMinutes)
-            ->runInBackground()
-            ->watched($worker->name(), $lockMinutes + self::WATCH_SLACK_MINUTES);
+            ->runInBackground();
+        // 常駐の worker と同じく、schedule:pause（Laravel 13）では停止しない。キューを停止するときは queue:pause か down を使う。
+        // Laravel 12 にはこのメソッドがない
+        if (method_exists($event, 'evenWhenPaused')) {
+            $event->evenWhenPaused();
+        }
+        $event->watched($worker->name(), $lockMinutes + self::WATCH_SLACK_MINUTES);
 
         app(CronWorkers::class)->add($event, $worker);
 

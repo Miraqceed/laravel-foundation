@@ -36,9 +36,19 @@ queue:work <接続> --queue=<並び> --stop-when-empty --max-time=<maxTime> --ti
 ```
 
 - 毎分。`withoutOverlapping(ロックの分)`。`runInBackground()`（1つの遅い worker が、ほかの毎分の処理を遅らせない）
+- `evenWhenPaused()`（Laravel 13）：常駐の worker と同じく、**`schedule:pause` では停止しない**（下の「キューを停止するとき」）
 - `->watched('queue-worker:<並び>', ロックの分 + 5)`：見張り（`docs/monitoring.md`）が「最後に成功した時刻」を見る。worker が回らなくなると知らせる
 - 引数：`queues`（取る順。前ほど先に取る。英数字と `. _ : -`）、`maxTime`（1回の予算・秒、既定 40）、`timeout`（ジョブ1つの上限・秒、既定 30）、`tries`（既定 3）、`connection`（既定 `queue.default`）
 - 返り値は Laravel の `Event`。`->environments('production')` などを足せる
+
+### キューを停止するとき
+
+`schedule:pause`（Laravel 13）では worker が停止しないので、次のどちらかを使う。
+
+- `php artisan queue:pause <接続>:<キュー>`（Laravel 12.40 以降・13。再開は `queue:resume <接続>:<キュー>`）。**キューごとに実行する**：`queues: ['mail', 'default']` なら、`database:mail` と `database:default` の両方
+- `php artisan down`：メンテナンス中は worker も見張りも動かない
+
+`queue:pause` の間も、worker は毎分起動して成功で終了し、見張りも動く。**停止したキューに、取り出せるまま許す待ち（既定 10 分）を超えて待つジョブがあると、見張り（有効なとき）が「キューが溜まっています」と知らせ、心拍も送らない**（再開を忘れたことに気付ける）。
 
 ### ロックの分
 

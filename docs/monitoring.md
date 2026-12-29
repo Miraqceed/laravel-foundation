@@ -30,7 +30,7 @@ Schedule::command('reports:daily')->dailyAt('03:00')->watched('daily-report', 15
 
 **`->environments('production')` などで絞った処理は、その環境の外では見張らない**（ステージングで「一度も成功していません」と知らせない）。**`->when()`・`->skip()` の条件は見張る時点で評価できないので、条件で動かない処理も見張る**：条件で止める処理には `->watched()` を付けないか、許す古さを条件で止まる長さより長くする。
 
-3. `foundation:watch` は**自動で schedule に入る**（有効なときだけ。`monitoring.watch_cron`、既定 `0 * * * *`＝毎時。`withoutOverlapping(10)`）。入れ忘れても動く。
+3. `foundation:watch` は**自動で schedule に入る**（有効なときだけ。`monitoring.watch_cron`、既定 `0 * * * *`＝毎時。`withoutOverlapping(10)`）。入れ忘れても動く。**Laravel 13 の `schedule:pause` の間も停止しない**（`evenWhenPaused()` を付けて登録する。Laravel 12 には `schedule:pause` がない）：`schedule:pause` で停止した処理のうち、`->watched()` を付けたものは、許す古さを過ぎると知らせ、心拍も送らない。付けていないものの停止は知らせない（下の「限界」）。
 4. **`schedule:run` を毎分回す cron は、アプリ側で用意する**（`* * * * * php artisan schedule:run`）。
 
 ### `withoutOverlapping` とキャッシュのロック
@@ -238,3 +238,6 @@ $ok = $fresh && hash_equals($expected, $signatureHeader);
 
 - 見張るのは「最後に成功した時刻」だけ。処理の中身の正しさは見ない。
 - `foundation:watch` 自身が止まる（`schedule:run` の cron が止まる）と、パッケージは気付けない。`heartbeat_url` の外の死活監視で補う。
+- **Laravel 13 の `schedule:pause` の間、`->watched()` のない処理の停止は知らせない。** ほかに問題がなければ心拍も送り続けるので、外の死活監視でも気付けない。`CronWorker::schedule()` の worker と `Integrity::schedule()` は `schedule:pause` の間も動くので、`->watched()` の対象がこれらだけのアプリも同じ。
+- `->watched()` を付けた処理も、許す古さを過ぎるまでは知らせず、心拍を送り続ける（許す古さが 1560 分なら、最後の成功から26時間後より後の見張りの回で知らせる）。`schedule:pause` の停止に気付く必要がある処理には `->watched()` を付け、許す古さを必要以上に長くしない。
+- メンテナンス中（`php artisan down`。`storage/framework/down` のファイルがあるだけでも）は、見張りも心拍も停止する（デプロイの間の `down` で知らせないよう、`evenInMaintenanceMode()` を付けない）。改ざんの検知（`docs/integrity.md`）を使えば、その調べはメンテナンス中も動き、メンテナンス中であることを毎日知らせる。

@@ -2,6 +2,10 @@
 
 ## 未公開
 
+- **Laravel 13 の `schedule:pause` の間も、見張りと cron の worker が停止しない**：自動で schedule に登録する `foundation:watch` と、`CronWorker::schedule()` が登録する `queue:work` に、`evenWhenPaused()` を付けた。これまでは `schedule:pause` を実行すると見張りも停止し、定期の処理の停止を知らせなかった。Laravel 12 には `schedule:pause` がないため、変わらない。`docs/monitoring.md`・`docs/queue.md`
+  - **`heartbeat_url` を使うアプリ**：これまでは心拍も見張りと一緒に停止したため、外の死活監視で `schedule:pause` に気付けた。今後は、`->watched()` を付けた処理が許す古さを過ぎるまで、心拍を送り続ける。`->watched()` のない処理だけが停止したときは、知らせず、心拍も送り続ける。停止に気付く必要がある処理には `->watched()` を付ける
+  - **`schedule:pause` でキューも停止していたアプリ**：今後は `queue:pause`（Laravel 12.40 以降・13）か `down` を使う
+
 ## 0.11.0
 
 **上げただけで変わるものはない**（お知らせの部品の属性 `viewer` は要素に付けたときだけ働き、付けていない要素と `foundation-announcements:reset` の出来事は今までどおり動く。運営の画面の戻る帯は `foundation.announcements.admin.back_route`・`back_url` の既定がどちらも null で、出ない。Fortify の項は説明書・試し・コメントだけ）。

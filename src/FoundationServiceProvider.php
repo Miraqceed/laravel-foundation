@@ -367,10 +367,14 @@ class FoundationServiceProvider extends ServiceProvider
 
             // 見張りを入れ忘れると見張りが働かないので自動で入れる
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
-                $schedule->command('foundation:watch')
+                $event = $schedule->command('foundation:watch')
                     ->cron((string) config('foundation.monitoring.watch_cron', '0 * * * *'))
                     // 落ちたとき（kill・OOM）にロックが24時間残らないよう、期限は短くする（分）
                     ->withoutOverlapping(10);
+                // schedule:pause（Laravel 13）で見張りも停止すると、定期の処理の停止に気付けない。Laravel 12 にはこのメソッドがない
+                if (method_exists($event, 'evenWhenPaused')) {
+                    $event->evenWhenPaused();
+                }
             });
         }
     }
