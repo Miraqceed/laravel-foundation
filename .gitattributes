@@ -8,3 +8,4 @@
 /package.json export-ignore
 /package-lock.json export-ignore
 /playwright.config.mjs export-ignore
+/AGENTS.md export-ignore
