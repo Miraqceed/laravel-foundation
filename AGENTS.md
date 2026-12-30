@@ -4,7 +4,7 @@
 
 ## 作業の始めに
 
-1. サブエージェントとして起動された場合は、起動した側の指示に従う。下の2と3は起動した側が行う。
+1. サブエージェントとして起動された場合は、起動した側の指示に従う。下の2と3は起動した側が行う。指示に2と3の結果が含まれていない場合は、ファイルを変更する前に、起動した側に確認する。
 2. 保守担当者（このリポジトリに書き込みの権限がある人と、その人の指示で作業するエージェント）の作業かを確認する。
 
    ```sh
@@ -27,8 +27,8 @@
 - 対応する環境は、PHP 8.3 以上、Laravel 12〜13、PostgreSQL 16 以上、MySQL 8.4。SQLite はテストだけで使用する。Redis と常駐プロセスに依存しない。
 - 部品は既定で無効にし、パッケージを導入・更新しただけでアプリの動作を変えない。変わる場合は、CHANGELOG の「未公開」の冒頭に書く。
 - 不具合の修正には、修正前に失敗するテストを含める。
-- PHP のテストは `composer update` の後に `vendor/bin/phpunit` で実行する（既定は SQLite のメモリー）。ほかの DB を使用する場合は、名前に `test` を含む専用の DB を使用する。
-- 画面の部品のテストは、`npm ci` の後に `npm test` と `npx playwright test --project=chromium` で実行する。
+- PHP のテストは `composer update` の後に `vendor/bin/phpunit` で実行する（既定は SQLite のメモリー）。ほかの DB を使用する場合は、名前に `test` か `testing` を区切られた語として含む専用の DB（例: `foundation_test`。`latest` は不可）を使用する。
+- 画面の部品のテストは、`composer update` と `npm ci` の後に、`npm test` と `npx playwright test --project=chromium` で実行する。Chromium のテストの前に、`npx playwright install chromium` でブラウザをインストールする。
 - 使い方が変わる場合は、`docs/` の説明書と `resources/boost/guidelines/core.blade.php` も更新する。
 - 利用者に影響する変更は、CHANGELOG の「未公開」に書く。リリース済みのバージョンの節は変更しない。
 - テストと例には架空の値を使用し、ドメインは予約済みのもの（`example.com` など）にする。
